@@ -4229,6 +4229,13 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
       height: 100% !important;
     }
 
+    #rotate-gate { position: fixed; inset: 0; z-index: 9000; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 16px; background: radial-gradient(circle at 50% 40%, #2c0c13 0%, #08050a 74%); color: #fde9c8; text-align: center; padding: 28px; }
+    body.show-rotate-gate #rotate-gate { display: flex; }
+    #rotate-gate .rg-icon { width: 132px; height: 132px; animation: rg-turn 2.4s ease-in-out infinite; }
+    #rotate-gate .rg-title { font-size: 34px; font-weight: 900; line-height: 1.3; color: #ffe6b8; text-shadow: 0 0 20px rgba(255,140,60,0.45); }
+    #rotate-gate .rg-sub { font-size: 15px; font-weight: 700; color: #f4b183; letter-spacing: 0.4px; }
+    #rotate-gate .rg-note { font-size: 13px; color: #d9b48c; opacity: 0.85; }
+    @keyframes rg-turn { 0%, 18% { transform: rotate(0deg); } 55%, 100% { transform: rotate(90deg); } }
     #game-canvas-wrap {
       position: absolute;
       inset: 0;
@@ -4339,7 +4346,7 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
 <body>
   <div id="app-stage">
     <!-- Single Clean Build Badge -->
-    <div id="build-badge">BUILD v2.6.0</div>
+    <div id="build-badge">BUILD v2.7.0</div>
 
     <!-- 3D Viewport -->
     <div id="game-canvas-wrap"></div>
@@ -4549,7 +4556,7 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
   /* =========================================================================
    * 1. CONSTANTS, SAVE DATA & GAME STATE
    * ========================================================================= */
-  const BUILD_VERSION = 'v2.6.0';
+  const BUILD_VERSION = 'v2.7.0';
   const SAVE_KEY = 'samurai_tower_50_save_v1';
 
   const DEFAULT_SAVE = {
@@ -4934,7 +4941,6 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
     comboTimer: 0
   };
 
-  /* ---- anime hero rig (the original primitives stay as the fallback) ---- */
   let heroRig = null;
   const PRIM_HERO = heroGroup.children.slice();
   (function loadHeroModel() {
@@ -5769,33 +5775,63 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
   });
 
   let touchModeEnabled = false;
+  const orientState = { fullscreen: 'none', lock: 'none' };
+  function rotateGateShouldShow() {
+    const touch = touchModeEnabled || ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+    return touch && window.innerHeight > window.innerWidth;
+  }
+  function updateRotateGate() {
+    document.body.classList.toggle('show-rotate-gate', rotateGateShouldShow());
+    window.__orient = { fullscreen: orientState.fullscreen, lock: orientState.lock,
+      portrait: window.innerHeight > window.innerWidth,
+      gate: document.body.classList.contains('show-rotate-gate'),
+      cssRotated: document.body.classList.contains('force-landscape-fallback') };
+  }
+  window.addEventListener('resize', updateRotateGate);
+  window.addEventListener('orientationchange', updateRotateGate);
+  document.addEventListener('fullscreenchange', updateRotateGate);
+  if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', updateRotateGate);
+  updateRotateGate();
+
   function applyLandscapeFallbackIfNeeded() {
     const isPortrait = window.innerHeight > window.innerWidth;
     document.body.classList.toggle('force-landscape-fallback', isPortrait);
     resizeViewport();
+    updateRotateGate();
   }
 
   function enableAutoLandscape() {
     touchModeEnabled = true;
+    updateRotateGate();
     const el = document.documentElement;
-    try {
-      const req = el.requestFullscreen || el.webkitRequestFullscreen;
-      if (req) req.call(el).catch(() => {});
-    } catch (e) {}
-    try {
+    const lockIt = () => {
       if (screen.orientation && screen.orientation.lock) {
-        screen.orientation.lock('landscape').then(() => {
+        return screen.orientation.lock('landscape').then(() => {
+          orientState.lock = 'ok';
           document.body.classList.remove('force-landscape-fallback');
-          resizeViewport();
-        }).catch(() => {
+          resizeViewport(); updateRotateGate();
+        }).catch((e) => {
+          orientState.lock = 'failed:' + ((e && e.name) || 'error');
           applyLandscapeFallbackIfNeeded();
         });
-      } else {
-        applyLandscapeFallbackIfNeeded();
       }
-    } catch (e) {
+      orientState.lock = 'unsupported';
       applyLandscapeFallbackIfNeeded();
+      return Promise.resolve();
+    };
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (req) {
+      let pr = null;
+      try { pr = req.call(el, { navigationUI: 'hide' }); } catch (e) { orientState.fullscreen = 'denied'; }
+      if (pr && pr.then) {
+        pr.then(() => { orientState.fullscreen = 'ok'; return lockIt(); })
+          .catch(() => { orientState.fullscreen = 'denied'; lockIt(); });
+        return;
+      }
+    } else {
+      orientState.fullscreen = 'none';
     }
+    lockIt();
   }
 
   // Start buttons
@@ -5826,5 +5862,16 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
   requestAnimationFrame(animate);
 })();
 </script>
+<div id="rotate-gate" role="alert">
+  <svg class="rg-icon" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+    <rect x="31" y="17" width="38" height="66" rx="9" stroke="#ffcf9b" stroke-width="5"/>
+    <rect x="43" y="74" width="14" height="4" rx="2" fill="#ffcf9b"/>
+    <path d="M19 64a38 38 0 0 1 7-45" stroke="#ff8f4d" stroke-width="5" stroke-linecap="round"/>
+    <path d="M12 50l9 15 13-8" stroke="#ff8f4d" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+  <div class="rg-title">لفّ الموبايل أفقي</div>
+  <div class="rg-sub">Rotate your phone to landscape</div>
+  <div class="rg-note">اللعبة بتشتغل بالعرض بس</div>
+</div>
 </body>
 </html>
