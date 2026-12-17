@@ -5552,6 +5552,7 @@ window.HeroRig = function (THREE, gltfScene) {
     const isTouch = forceTouch || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
     if (isTouch) {
       document.getElementById('touch-controls').classList.remove('hidden');
+      document.getElementById('desktop-skills').classList.add('hidden');
       enableAutoLandscape();
     }
     buildOverworld();
@@ -5581,7 +5582,7 @@ window.HeroRig = function (THREE, gltfScene) {
   window.onerror = (m,s,l) => log('JSERR '+m+' @'+l);
   async function run(){
     await sleep(500);
-    const btn = document.getElementById('btn-start');
+    const btn = document.getElementById(seq === 'phone' ? 'btn-start-touch' : 'btn-start');
     if (btn) btn.click();
     await sleep(600);
     for (let i = 0; i < 80 && !window.__heroReady; i++) await sleep(100);
@@ -5595,7 +5596,27 @@ window.HeroRig = function (THREE, gltfScene) {
     if (seq === 'skills') { G.castSkill(1); await sleep(160); shot('skill1'); await sleep(500); G.castSkill(3); await sleep(150); shot('skill3'); await sleep(600); shot('after'); }
     if (seq === 'tower') { G.enterTowerFloor(3); await sleep(900); shot('tower'); G.keys['KeyW']=true; await sleep(500); G.performAttack(); await sleep(160); shot('tower-atk'); G.keys['KeyW']=false; }
     if (seq === 'menu') { document.getElementById('btn-open-menu').click(); await sleep(400); shot('menu'); }
-    if (seq === 'touch') { log('touchmode'); shot('touch'); }
+    if (seq === 'phone') {
+      log('phone: start-touch exists=' + !!document.getElementById('btn-start-touch'));
+      shot('phone-start');
+      log('touch-controls hidden=' + document.getElementById('touch-controls').classList.contains('hidden'));
+      const jb = document.getElementById('joystick-base');
+      const r = jb.getBoundingClientRect();
+      const p0 = G.hero.pos.clone();
+      const mk = (x, y) => new Touch({ identifier: 7, target: jb, clientX: x, clientY: y, pageX: x, pageY: y });
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      jb.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [mk(cx, cy)], changedTouches: [mk(cx, cy)], targetTouches: [mk(cx, cy)] }));
+      jb.dispatchEvent(new TouchEvent('touchmove', { bubbles: true, touches: [mk(cx, cy - 40)], changedTouches: [mk(cx, cy - 40)], targetTouches: [mk(cx, cy - 40)] }));
+      await sleep(900);
+      const moved = G.hero.pos.distanceTo(p0);
+      log('joystick move distance=' + moved.toFixed(2));
+      shot('phone-joy');
+      const atk = document.getElementById('t-btn-attack');
+      atk.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      await sleep(200);
+      shot('phone-attack');
+      log('attack state=' + G.hero.isAttacking);
+    }
     log('seq done '+seq);
     try{ fetch('/done',{method:'POST',body:'ok'}); }catch(e){}
   }

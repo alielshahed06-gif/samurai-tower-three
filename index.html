@@ -5552,6 +5552,7 @@ window.HeroRig = function (THREE, gltfScene) {
     const isTouch = forceTouch || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
     if (isTouch) {
       document.getElementById('touch-controls').classList.remove('hidden');
+      document.getElementById('desktop-skills').classList.add('hidden');
       enableAutoLandscape();
     }
     buildOverworld();
