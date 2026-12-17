@@ -3641,357 +3641,454 @@
 
 </script>
 <script>
-// Anime swordsman built on the Seed-san skeleton. World-space T-pose build, then attached to bones.
-window.buildHero = function (THREE, gltfScene) {
-  const root = gltfScene;
-  root.updateMatrixWorld(true);
-  const B = {};
-  root.traverse(o => { if (o.isBone) B[o.name] = o; });
+// Binds a garment mesh to skeleton bones with distance-based weights.
+// The garment geometry is authored in WORLD space at bind pose; the skinned mesh is
+// parented to `root` with an identity transform and bound with inverse(root.matrixWorld).
+window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
+  // bake the mesh's own transform into the geometry so vertices are in world space
+  mesh.updateMatrix();
+  const geom = mesh.geometry.clone();
+  geom.applyMatrix4(mesh.matrix);
+  mesh.geometry = geom;
+  const pos = geom.attributes.position;
+  const n = pos.count;
+  const idx = new Uint16Array(n * 4);
+  const wgt = new Float32Array(n * 4);
 
-  // ---- 1. reshape the skeleton: taller, leaner, longer legs (positions in world space)
-  const setWorld = (name, x, y, z) => {
-    const b = B[name]; if (!b) return;
-    b.parent.updateMatrixWorld(true);
-    const v = new THREE.Vector3(x, y, z).applyMatrix4(new THREE.Matrix4().copy(b.parent.matrixWorld).invert());
-    b.position.copy(v);
-    b.updateMatrixWorld(true);
-  };
-  B['hips'].position.set(0, 0.95, -0.03);
-  B['head_1'].scale.setScalar(0.95);
-  root.updateMatrixWorld(true);
-  setWorld('spine', 0, 1.10, -0.01);
-  setWorld('chest', 0, 1.28, -0.01);
-  setWorld('neck', 0, 1.52, -0.02);
-  for (const s2 of ['L', 'R']) {
-    const sx = s2 === 'L' ? 1 : -1;
-    setWorld('shoulder' + s2, sx * 0.055, 1.46, 0.0);
-    setWorld('upper_arm' + s2, sx * 0.17, 1.45, 0.0);
-    setWorld('forearm' + s2, sx * 0.44, 1.44, 0.0);
-    setWorld('hand' + s2, sx * 0.69, 1.43, 0.0);
-    setWorld('thigh' + s2, sx * 0.10, 0.94, 0.0);
-    setWorld('shin' + s2, sx * 0.10, 0.52, 0.0);
-    setWorld('foot' + s2, sx * 0.10, 0.09, 0.0);
+  const boneIndex = {};
+  skeletonBones.forEach((b, i) => { boneIndex[b.name] = i; });
+
+  const v = new THREE.Vector3(), tmp = new THREE.Vector3(), ab = new THREE.Vector3(), ap = new THREE.Vector3();
+  const dists = [];
+  for (let i = 0; i < n; i++) {
+    v.fromBufferAttribute(pos, i);
+    dists.length = 0;
+    for (const sg of boneSegments) {
+      if (boneIndex[sg.name] === undefined) continue;
+      ab.subVectors(sg.b, sg.a);
+      ap.subVectors(v, sg.a);
+      const t = Math.max(0, Math.min(1, ap.dot(ab) / Math.max(1e-6, ab.lengthSq())));
+      tmp.copy(sg.a).addScaledVector(ab, t);
+      dists.push({ i: boneIndex[sg.name], d: tmp.distanceTo(v) / (sg.radius || 1) });
+    }
+    if (!dists.length) { idx[i * 4] = 0; wgt[i * 4] = 1; continue; }
+    dists.sort((a, b) => a.d - b.d);
+    const a0 = dists[0];
+    const a1 = dists.length > 1 ? dists[1] : null;
+    const w0 = 1 / Math.pow(Math.max(0.001, a0.d), 3);
+    const w1 = a1 ? 1 / Math.pow(Math.max(0.001, a1.d), 3) : 0;
+    const sum = w0 + w1;
+    idx[i * 4] = a0.i; wgt[i * 4] = w0 / sum;
+    idx[i * 4 + 1] = a1 ? a1.i : a0.i; wgt[i * 4 + 1] = a1 ? w1 / sum : 0;
+    idx[i * 4 + 2] = 0; wgt[i * 4 + 2] = 0;
+    idx[i * 4 + 3] = 0; wgt[i * 4 + 3] = 0;
   }
-  root.updateMatrixWorld(true);
-  const P = n => { const v = new THREE.Vector3(); B[n].getWorldPosition(v); return v; };
 
-  // ---- 1b. lift the head group (mesh node) onto the new neck and parent it to the neck bone
-  const headGrp = root.getObjectByName('head');
-  const hairGrp = root.getObjectByName('hair');
-  for (const gp of [headGrp, hairGrp]) {
-    if (!gp) continue;
-    gp.position.y += 0.235;
-    gp.updateMatrixWorld(true);
-    B['neck'].attach(gp);
+  geom.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
+  geom.setAttribute('skinWeight', new THREE.Float32BufferAttribute(wgt, 4));
+
+  // three r13x needs the skinning flag on the material; clone so non-skinned
+  // meshes sharing the material are unaffected
+  const mat = mesh.material.clone();
+  mat.skinning = true;
+  mat.side = THREE.DoubleSide;
+  const sm = new THREE.SkinnedMesh(geom, mat);
+  sm.name = mesh.name || 'garment';
+  sm.frustumCulled = false;
+  // geometry is in world space: cancel the root's own transform so the mesh's
+  // world matrix is identity, and bind with an identity bind matrix
+  root.updateMatrixWorld(true);
+  sm.matrixAutoUpdate = false;
+  sm.matrix.copy(root.matrixWorld).invert();
+  root.add(sm);
+  root.updateMatrixWorld(true);
+  sm.bind(new THREE.Skeleton(skeletonBones), new THREE.Matrix4());
+  return sm;
+};
+
+</script>
+<script>
+// Anime swordsman for the samurai tower game.
+// Face + hair crown come from the VRM head; body, kimono, sash, katana are built here.
+// Garments are SkinnedMeshes bound to the VRM skeleton so they deform with the animation.
+// Pass {rigid:true} to bind them rigidly to single bones instead (comparison mode).
+(function () {
+  const KIMONO_TOP = '#17141d';
+  const PLAIN = 0x171420;
+
+  function makeGrad(THREE) {
+    const c = document.createElement('canvas'); c.width = 4; c.height = 1;
+    const x = c.getContext('2d');
+    ['#3c3c48', '#8a8a98', '#c9c9d6', '#ffffff'].forEach((col, i) => { x.fillStyle = col; x.fillRect(i, 0, 1, 1); });
+    const t = new THREE.CanvasTexture(c); t.minFilter = t.magFilter = THREE.NearestFilter; return t;
   }
-  root.updateMatrixWorld(true);
 
-  // ---- 2. keep only the head + crown hair from the VRM
-  const KEEP = new Set(['body_bake', 'eye', 'eye_trans']);
-  const skinMats = {};
-  root.traverse(o => {
-    if (!o.isMesh) return;
-    const mn = (o.material && o.material.name) || '';
-    if (o.name.startsWith('head')) { skinMats[mn] = o.material; return; }
-    if (o.name === 'hair_1' || mn === 'hair' && o.name !== 'hair_tail') { skinMats.hair = o.material; return; }
-    o.visible = false;
-  });
-
-  // toon gradient
-  const gc = document.createElement('canvas'); gc.width = 4; gc.height = 1;
-  const gx = gc.getContext('2d');
-  ['#3c3c48', '#8a8a98', '#c9c9d6', '#ffffff'].forEach((c, i) => { gx.fillStyle = c; gx.fillRect(i, 0, 1, 1); });
-  const grad = new THREE.CanvasTexture(gc); grad.minFilter = grad.magFilter = THREE.NearestFilter;
-  const toon = (color, map, extra) => new THREE.MeshToonMaterial(Object.assign({ color, gradientMap: grad, map: map || null }, extra || {}));
-  const outlineMat = new THREE.MeshBasicMaterial({ color: 0x0a0810, side: THREE.BackSide });
-
-  // restyle the head materials
-  root.traverse(o => {
-    if (!o.isMesh || !o.visible) return;
-    const mn = (o.material && o.material.name) || '';
-    if (mn === 'body_bake') o.material = toon(0xffe9dc, o.material.map);
-    else if (mn === 'eye' || mn === 'eye_trans') o.material = new THREE.MeshBasicMaterial({ map: o.material.map, transparent: mn === 'eye_trans', alphaTest: mn === 'eye_trans' ? 0.35 : 0 });
-    else if (mn === 'hair') o.material = toon(0x0e0c13, o.material.map);
-    o.frustumCulled = false;
-  });
-
-  // ---- 3. material set for the new body
-  const crestTex = (() => {
+  function crestTexture(THREE) {
     const c = document.createElement('canvas'); c.width = c.height = 512;
     const x = c.getContext('2d');
-    x.fillStyle = '#17141d'; x.fillRect(0, 0, 512, 512);
-    x.fillStyle = '#efe9dd';
+    x.fillStyle = KIMONO_TOP; x.fillRect(0, 0, 512, 512);
     const crest = (cx, cy, r) => {
-      x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill();
-      x.fillStyle = '#17141d'; x.beginPath(); x.arc(cx + r * 0.42, cy - r * 0.34, r * 0.86, 0, Math.PI * 2); x.fill();
       x.fillStyle = '#efe9dd';
+      x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill();
+      x.fillStyle = KIMONO_TOP;
+      x.beginPath(); x.arc(cx + r * 0.42, cy - r * 0.34, r * 0.86, 0, Math.PI * 2); x.fill();
     };
-    crest(60,70,14);crest(210,50,18);crest(380,90,13);crest(500,180,11);crest(90,200,16);crest(260,210,12);crest(410,270,15);crest(60,340,12);crest(200,380,17);crest(350,400,12);crest(470,430,14);crest(120,470,13);crest(280,500,10);
-    const t = new THREE.CanvasTexture(c); return t;
-  })();
-  const blackKimono = toon(0xffffff, crestTex);
-  const plainBlack = toon(0x171420);
-  const skin = toon(0xf3ddd0);
-  const cream = toon(0xd9d0b6);
-  const darkCord = toon(0x241b22);
-  const steel = new THREE.MeshBasicMaterial({ color: 0xdfe9f5 });
-
-  const g = new THREE.Group();
-  const add = (mesh, bone, outlineScale) => {
-    if (outlineScale) {
-      const o = new THREE.Mesh(mesh.geometry, outlineMat);
-      o.scale.setScalar(outlineScale); mesh.add(o);
-    }
-    const par = bone ? B[bone] : g;
-    if (par.attach) par.attach(mesh); else par.add(mesh);
-    return mesh;
-  };
-  // helper: tapered limb between two world points
-  const limb = (a, b, r1, r2, mat, seg) => {
-    const dir = new THREE.Vector3().subVectors(b, a); const len = dir.length();
-    const geo = new THREE.CylinderGeometry(r2, r1, len, seg || 10, 1);
-    const m = new THREE.Mesh(geo, mat);
-    m.position.copy(a).addScaledVector(dir, 0.5);
-    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
-    return m;
-  };
-
-  // ---- 4. body (world space, then attached)
-  const hipY = 0.95, neckY = 1.52;
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.152, 0.118, 0.5, 14, 1), skin);
-  torso.position.set(0, 1.27, -0.01); add(torso, 'spine', 1.04);
-  const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.115, 0.2, 12), skin);
-  pelvis.position.set(0, 0.99, -0.01); add(pelvis, 'hips', 1.04);
-  const neckSkin = toon(0xf0d6c8);
-  const neckM = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.2, 10), neckSkin);
-  neckM.position.set(0, 1.50, -0.015); add(neckM, 'neck', 1.05);
-
-  for (const s of ['L', 'R']) {
-    const sx = s === 'L' ? 1 : -1;
-    const sh = P('upper_arm' + s), el = P('forearm' + s), wr = P('hand' + s);
-    const upper = limb(sh, el, 0.058, 0.046, skin); add(upper, 'upper_arm' + s, 1.05);
-    const fore = limb(el, wr, 0.046, 0.036, skin); add(fore, 'forearm' + s, 1.05);
-    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.1, 0.085), skin);
-    hand.position.copy(wr).add(new THREE.Vector3(sx * 0.04, 0, 0)); add(hand, 'hand' + s, 1.04);
-    // legs
-    const th = P('thigh' + s), kn = P('shin' + s), an = P('foot' + s);
-    const thigh = limb(th, kn, 0.078, 0.06, skin); add(thigh, 'thigh' + s, 1.05);
-    const shin = limb(kn, an, 0.058, 0.042, skin); add(shin, 'shin' + s, 1.05);
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.06, 0.22), darkCord);
-    foot.position.set(an.x, an.y - 0.02, an.z + 0.06); add(foot, 'foot' + s, 1.05);
+    [[60,70,14],[210,50,18],[380,90,13],[500,180,11],[90,200,16],[260,210,12],[410,270,15],
+     [60,340,12],[200,380,17],[350,400,12],[470,430,14],[120,470,13],[280,500,10]]
+      .forEach(([a, b, r]) => crest(a, b, r));
+    return new THREE.CanvasTexture(c);
   }
 
-  // ---- 5. kimono
-  const coat = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.155, 0.52, 16, 1, true), blackKimono);
-  coat.position.set(0, 1.24, -0.005); add(coat, 'spine', 1.05);
-  // open chest: a black V panel behind, skin already visible through the gap
-  for (const sx of [1, -1]) {
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.34, 0.035), plainBlack);
-    strip.position.set(sx * 0.085, 1.31, 0.135);
-    strip.rotation.z = sx * 0.30; strip.rotation.x = -0.12;
-    add(strip, 'chest');
-  }
-  for (const sx of [1, -1]) {
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.082, 10, 8), plainBlack);
-    cap.position.set(sx * 0.155, 1.40, -0.005); cap.scale.set(1, 0.85, 1);
-    add(cap, 'chest', 1.05);
-  }
-  // wide sleeves hanging to the knee
-  for (const s of ['L', 'R']) {
-    const sx = s === 'L' ? 1 : -1;
-    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.155, 0.72, 16, 3, true), plainBlack);
-    sleeve.position.set(sx * 0.175, 1.05, -0.005);
-    sleeve.rotation.z = -sx * 0.13;
-    add(sleeve, 'chest', 1.04);
-    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.156, 0.156, 0.03, 16, 1, true), toon(0x07060a));
-    cuff.position.set(sx * 0.222, 0.695, -0.005); cuff.rotation.z = -sx * 0.13;
-    add(cuff, 'chest');
-  }
-  // sash + cord
-  const sash = new THREE.Mesh(new THREE.CylinderGeometry(0.163, 0.168, 0.13, 16), cream);
-  sash.position.set(0, 1.07, -0.005); add(sash, 'hips', 1.04);
-  const cord = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.011, 6, 20), darkCord);
-  cord.position.set(0, 1.07, -0.005); cord.rotation.x = Math.PI / 2; add(cord, 'hips');
-  const knot = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.055, 0.035), cream);
-  knot.position.set(0.03, 1.07, 0.16); add(knot, 'hips');
-  // skirt with a torn hem
-  const skirtGeo = new THREE.CylinderGeometry(0.168, 0.30, 1.02, 20, 1, true);
-  const pos = skirtGeo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    if (pos.getY(i) < -0.2) {
-      const a = Math.atan2(pos.getZ(i), pos.getX(i));
-      pos.setY(i, pos.getY(i) - (Math.sin(a * 7.3) * 0.5 + 0.5) * 0.11);
-    }
-  }
-  skirtGeo.computeVertexNormals();
-  const skirt = new THREE.Mesh(skirtGeo, blackKimono);
-  skirt.position.set(0, 0.57, -0.01); add(skirt, 'hips', 1.05);
-  // bandaged right forearm
-  const bandTex = (() => {
-    const c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d');
-    x.fillStyle = '#e9e2d2'; x.fillRect(0, 0, 64, 64); x.strokeStyle = '#bdb3a0'; x.lineWidth = 3;
+  function bandageTexture(THREE) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d');
+    x.fillStyle = '#e9e2d2'; x.fillRect(0, 0, 64, 64);
+    x.strokeStyle = '#bdb3a0'; x.lineWidth = 3;
     for (let i = -64; i < 128; i += 12) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 64, 64); x.stroke(); }
     return new THREE.CanvasTexture(c);
-  })();
-  const bandage = toon(0xffffff, bandTex);
-  const elR = P('forearmR'), wrR = P('handR');
-  const wrap = limb(elR, wrR, 0.052, 0.043, bandage); add(wrap, 'forearmR', 1.06);
-
-  // ---- 6. hair: ponytail chain + face strands, on the head bone
-  const hairMat = toon(0x0d0b12);
-  const tailRoot = new THREE.Group();
-  tailRoot.position.set(0, 1.80, -0.09);
-  tailRoot.rotation.x = 0.42;   // sweeps back off the crown
-  B['head_1'].attach(tailRoot);
-  const segs = [];
-  let parent = tailRoot;
-  for (let i = 0; i < 9; i++) {
-    const seg = new THREE.Group();
-    seg.position.set(0, i === 0 ? 0 : -0.15, 0);
-    seg.rotation.x = i === 0 ? 0.12 : -0.30;
-    const r = 0.072 - i * 0.0055;
-    for (let k = 0; k < 3; k++) {
-      const m = new THREE.Mesh(new THREE.ConeGeometry(r * (k === 0 ? 1 : 0.62), 0.19 - k * 0.02, k === 0 ? 8 : 6), hairMat);
-      m.rotation.x = Math.PI; m.position.set((k - 1) * r * 0.55, -0.09, (k === 1 ? 0.045 : 0));
-      seg.add(m);
-      const o = new THREE.Mesh(m.geometry, outlineMat); o.scale.setScalar(1.1); m.add(o);
-    }
-    parent.add(seg); segs.push(seg); parent = seg;
-  }
-  // hair tie
-  const tie = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.013, 6, 14), cream);
-  tie.position.set(0, 1.79, -0.10); tie.rotation.x = Math.PI / 2 + 0.42;
-  B['head_1'].attach(tie);
-  // ---- 7. katana in the right hand
-  const kat = new THREE.Group();
-  const bladeG = new THREE.Group(); kat.add(bladeG);
-  let by = 0.06, bz = 0;
-  for (let i = 0; i < 7; i++) {
-    const seg = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.155, 0.05 - i * 0.003), steel);
-    seg.position.set(0, by, bz); seg.rotation.x = 0.045 * i * 0.35;
-    bladeG.add(seg); by += 0.152; bz += 0.0065 * i;
-  }
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.13, 4), steel);
-  tip.position.set(0, by + 0.03, bz); tip.rotation.x = 0.28; bladeG.add(tip);
-  const tsuba = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.018, 12), darkCord); kat.add(tsuba);
-  const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.3, 8), cream); hilt.position.y = -0.16; kat.add(hilt);
-  kat.position.copy(P('handR')); kat.rotation.z = Math.PI * 0.5; kat.rotation.y = 0.3;
-  B['handR'].attach(kat);
-
-  // ---- 8. rest pose: arms down from T-pose
-  const rotateWorld = (bone, axis, angle) => {
-    const parentQ = new THREE.Quaternion(); bone.parent.getWorldQuaternion(parentQ);
-    const bw = new THREE.Quaternion(); bone.getWorldQuaternion(bw);
-    const q = new THREE.Quaternion().setFromAxisAngle(axis, angle);
-    const nw = q.multiply(bw);
-    bone.quaternion.copy(parentQ.invert().multiply(nw));
-    bone.updateMatrixWorld(true);
-  };
-  const Z = new THREE.Vector3(0, 0, 1), X = new THREE.Vector3(1, 0, 0);
-  rotateWorld(B['upper_armL'], Z, -1.30); rotateWorld(B['upper_armR'], Z, 1.30);
-  rotateWorld(B['upper_armL'], X, 0.12); rotateWorld(B['upper_armR'], X, 0.12);
-  rotateWorld(B['forearmL'], X, -0.35); rotateWorld(B['forearmR'], X, -0.35);
-  rotateWorld(B['forearmL'], Z, -0.1); rotateWorld(B['forearmR'], Z, 0.1);
-  root.updateMatrixWorld(true);
-
-  root.add(g);
-  return { root, bones: B, ponytail: segs, katana: kat };
-};
-
-// ---------------------------------------------------------------------------
-// HeroRig: drives the character's bones from the game's hero state.
-// ---------------------------------------------------------------------------
-window.HeroRig = function (THREE, gltfScene) {
-  const built = window.buildHero(THREE, gltfScene);
-  const B = built.bones;
-  const rest = {};
-  ['upper_armL','upper_armR','forearmL','forearmR','thighL','thighR','shinL','shinR','spine','chest','neck','head_1','hips']
-    .forEach(n => { if (B[n]) rest[n] = B[n].quaternion.clone(); });
-
-  const _pq = new THREE.Quaternion(), _restW = new THREE.Quaternion(), _q = new THREE.Quaternion();
-  function wrot(name, ax, ay, az) {
-    const b = B[name]; if (!b || !rest[name]) return;
-    b.parent.getWorldQuaternion(_pq);
-    _restW.copy(_pq).multiply(rest[name]);
-    _q.setFromEuler(new THREE.Euler(ax, ay, az, 'XYZ'));
-    _q.multiply(_restW);
-    b.quaternion.copy(_pq.invert().multiply(_q));
   }
 
-  let phase = 0, t = 0;
-  const tail = built.ponytail;
-  const tailPhase = tail.map((_, i) => i * 0.55);
+  window.buildHero = function (THREE, gltfScene, opts) {
+    opts = opts || {};
+    const rigid = !!opts.rigid;
+    const root = gltfScene;
+    root.updateMatrixWorld(true);
+    const B = {};
+    root.traverse(o => { if (o.isBone) B[o.name] = o; });
 
-  function update(hero, dt, now) {
-    t += dt;
-    const run = Math.min(1, hero.speed / 7.5);
-    const moving = run > 0.06;
-    if (moving) phase += dt * (5.2 + run * 7.4);
-    const idle = Math.sin(t * 1.7);
-
-    // ---- locomotion
-    const swing = Math.sin(phase);
-    const swing2 = Math.sin(phase + Math.PI);
-    if (moving) {
-      wrot('thighL', swing * 0.62 * run, 0, 0);
-      wrot('thighR', swing2 * 0.62 * run, 0, 0);
-      wrot('shinL', -Math.max(0, -swing) * 0.85 * run, 0, 0);
-      wrot('shinR', -Math.max(0, -swing2) * 0.85 * run, 0, 0);
-      wrot('upper_armL', swing2 * 0.42 * run, 0, 0);
-      wrot('upper_armR', swing * 0.30 * run, 0, 0);
-      wrot('forearmL', -0.25 - run * 0.25, 0, 0);
-      wrot('forearmR', -0.35 - run * 0.15, 0, 0);
-      wrot('spine', 0.04 + run * 0.10, Math.sin(phase) * 0.05 * run, 0);
-      wrot('chest', 0, -Math.sin(phase) * 0.06 * run, 0);
-      wrot('neck', -run * 0.06, 0, 0);
-    } else {
-      wrot('thighL', 0, 0, 0); wrot('thighR', 0, 0, 0);
-      wrot('shinL', 0, 0, 0); wrot('shinR', 0, 0, 0);
-      wrot('upper_armL', idle * 0.03, 0, idle * 0.02);
-      wrot('upper_armR', idle * 0.03, 0, -idle * 0.02);
-      wrot('forearmL', -0.12, 0, 0); wrot('forearmR', -0.22, 0, 0);
-      wrot('spine', idle * 0.02, 0, 0);
-      wrot('chest', idle * 0.015, 0, 0);
-      wrot('neck', -idle * 0.02, 0, 0);
+    // ---------- 1. reshape the skeleton: taller, leaner, longer legs ----------
+    const setWorld = (name, x, y, z) => {
+      const b = B[name]; if (!b) return;
+      b.parent.updateMatrixWorld(true);
+      b.position.copy(new THREE.Vector3(x, y, z).applyMatrix4(new THREE.Matrix4().copy(b.parent.matrixWorld).invert()));
+      b.updateMatrixWorld(true);
+    };
+    B['hips'].position.set(0, 0.95, -0.03);
+    B['head_1'].scale.setScalar(0.95);
+    root.updateMatrixWorld(true);
+    setWorld('spine', 0, 1.10, -0.01);
+    setWorld('chest', 0, 1.28, -0.01);
+    setWorld('neck', 0, 1.52, -0.02);
+    for (const s of ['L', 'R']) {
+      const sx = s === 'L' ? 1 : -1;
+      setWorld('shoulder' + s, sx * 0.055, 1.46, 0.0);
+      setWorld('upper_arm' + s, sx * 0.17, 1.45, 0.0);
+      setWorld('forearm' + s, sx * 0.44, 1.44, 0.0);
+      setWorld('hand' + s, sx * 0.69, 1.43, 0.0);
+      setWorld('thigh' + s, sx * 0.10, 0.94, 0.0);
+      setWorld('shin' + s, sx * 0.10, 0.52, 0.0);
+      setWorld('foot' + s, sx * 0.10, 0.09, 0.0);
     }
 
-    // ---- sword: over-the-shoulder arc while attacking
-    if (hero.isAttacking && hero.attackTimer > 0) {
-      const p = 1 - hero.attackTimer / 0.28;          // 0..1
-      const wind = Math.min(1, p / 0.25);              // windup
-      const strike = Math.max(0, (p - 0.25) / 0.75);   // swing
-      const side = hero.comboStep % 2 === 1 ? 1 : -1;
-      wrot('upper_armR', -2.0 + wind * 0.5 + strike * 2.1, side * (0.4 - strike * 1.1), -0.5 + strike * 0.9);
-      wrot('forearmR', -0.9 + strike * 0.7, 0, 0);
-      wrot('upper_armL', -0.5 + strike * 0.5, 0, 0.35);
-      wrot('spine', 0.05, side * (0.35 - strike * 0.85), 0);
-      wrot('chest', 0, side * (0.25 - strike * 0.6), 0);
-      wrot('hips', 0, side * (0.1 - strike * 0.3), 0);
-    } else if (hero.spiritBladeTimer > 0) {
-      wrot('upper_armR', -0.5, 0.2, -0.25);
-      wrot('forearmR', -0.6, 0, 0);
-    } else {
-      wrot('hips', 0, 0, 0);
+    // ---------- 2. lift the head group onto the new neck ----------
+    const headGrp = root.getObjectByName('head');
+    const hairGrp = root.getObjectByName('hair');
+    for (const gp of [headGrp, hairGrp]) {
+      if (!gp) continue;
+      gp.position.y += 0.235;
+      gp.updateMatrixWorld(true);
+      B['neck'].attach(gp);
     }
+    root.updateMatrixWorld(true);
 
-    // ---- ponytail: spring lag behind the head
-    const lean = hero.isAttacking ? 0.5 : 0;
-    tail.forEach((seg, i) => {
-      const lag = Math.sin(t * (6.5 - i * 0.35) - tailPhase[i]) * (0.10 + run * 0.14) * (0.5 + i * 0.16);
-      const drag = run * 0.30 + lean * 0.5;
-      seg.rotation.x = (i === 0 ? -0.05 : 0.26) + drag * 0.5 + lag;
-      seg.rotation.z = Math.sin(t * 2.1 - tailPhase[i]) * 0.06 * (0.4 + i * 0.2);
+    // ---------- 9. rest pose: arms down ----------
+    const rotateWorld = (bone, axis, angle) => {
+      const parentQ = new THREE.Quaternion(); bone.parent.getWorldQuaternion(parentQ);
+      const bw = new THREE.Quaternion(); bone.getWorldQuaternion(bw);
+      const q = new THREE.Quaternion().setFromAxisAngle(axis, angle);
+      bone.quaternion.copy(parentQ.invert().multiply(q.multiply(bw)));
+      bone.updateMatrixWorld(true);
+    };
+    const Z = new THREE.Vector3(0, 0, 1), X = new THREE.Vector3(1, 0, 0);
+    rotateWorld(B['upper_armL'], Z, -1.30); rotateWorld(B['upper_armR'], Z, 1.30);
+    rotateWorld(B['upper_armL'], X, 0.12); rotateWorld(B['upper_armR'], X, 0.12);
+    rotateWorld(B['forearmL'], X, -0.35); rotateWorld(B['forearmR'], X, -0.35);
+    rotateWorld(B['forearmL'], Z, -0.1); rotateWorld(B['forearmR'], Z, 0.1);
+    root.updateMatrixWorld(true);
+
+
+    // ---------- 3. keep only the head + crown hair from the VRM ----------
+    root.traverse(o => {
+      if (!o.isMesh) return;
+      const mn = (o.material && o.material.name) || '';
+      const keep = o.name.startsWith('head') || o.name === 'hair_1';
+      if (!keep) { o.visible = false; return; }
+      o.frustumCulled = false;
     });
-  }
 
-  const tipV = new THREE.Vector3();
-  function tip() {
-    const b = built.katana; b.updateMatrixWorld(true);
-    tipV.set(0, 1.15, 0); b.localToWorld(tipV); return tipV;
-  }
+    const grad = makeGrad(THREE);
+    const toon = (color, map, extra) => new THREE.MeshToonMaterial(Object.assign({ color, gradientMap: grad, map: map || null }, extra || {}));
+    const outlineMat = new THREE.MeshBasicMaterial({ color: 0x08060c, side: THREE.BackSide });
 
-  return { root: built.root, update, tip, bones: B };
-};
+    root.traverse(o => {
+      if (!o.isMesh || !o.visible) return;
+      const mn = (o.material && o.material.name) || '';
+      if (mn === 'body_bake') o.material = toon(0xffe9dc, o.material.map);
+      else if (mn === 'eye') o.material = new THREE.MeshBasicMaterial({ map: o.material.map });
+      else if (mn === 'eye_trans') o.material = new THREE.MeshBasicMaterial({ map: o.material.map, transparent: true, alphaTest: 0.35 });
+      else if (mn === 'hair') o.material = toon(0x0e0c13, o.material.map);
+    });
+
+    // ---------- 4. materials ----------
+    const blackKimono = toon(0xffffff, crestTexture(THREE));
+    const plainBlack = toon(PLAIN);
+    const skin = toon(0xf3ddd0);
+    const neckSkin = toon(0xf0d6c8);
+    const cream = toon(0xd9d0b6);
+    const legDark = toon(0x16121c);
+    const darkCord = toon(0x241b22);
+    const steel = new THREE.MeshBasicMaterial({ color: 0xdfe9f5 });
+    const bandage = toon(0xcdc4b6, bandageTexture(THREE));
+
+    const g = new THREE.Group();
+    const P = n => { const v = new THREE.Vector3(); B[n].getWorldPosition(v); return v; };
+    const outlineOf = (mesh, s) => { const o = new THREE.Mesh(mesh.geometry, outlineMat); o.scale.setScalar(s); mesh.add(o); };
+    const attachTo = (mesh, bone, s) => {
+      if (s) outlineOf(mesh, s);
+      B[bone].attach(mesh);
+      return mesh;
+    };
+    const limb = (a, b, r1, r2, mat, seg) => {
+      const dir = new THREE.Vector3().subVectors(b, a); const len = dir.length();
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r2, r1, len, seg || 10, 1), mat);
+      m.position.copy(a).addScaledVector(dir, 0.5);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+      return m;
+    };
+
+    // ---------- 5. body: limbs are rigid (one bone each, which is correct) ----------
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.138, 0.11, 0.5, 14, 1), skin);
+    torso.position.set(0, 1.27, -0.01); attachTo(torso, 'spine', 1.04);
+    const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.115, 0.2, 12), skin);
+    pelvis.position.set(0, 0.99, -0.01); attachTo(pelvis, 'hips', 1.04);
+    const neckM = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.2, 10), neckSkin);
+    neckM.position.set(0, 1.50, -0.015); attachTo(neckM, 'neck', 1.05);
+
+    for (const s of ['L', 'R']) {
+      const sx = s === 'L' ? 1 : -1;
+      const sh = P('upper_arm' + s), el = P('forearm' + s), wr = P('hand' + s);
+      attachTo(limb(sh, el, 0.058, 0.046, skin), 'upper_arm' + s, 1.05);
+      attachTo(limb(el, wr, 0.046, 0.036, s === 'R' ? bandage : skin), 'forearm' + s, 1.05);
+      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.1, 0.085), skin);
+      hand.position.copy(wr).add(new THREE.Vector3(sx * 0.04, 0, 0));
+      attachTo(hand, 'hand' + s, 1.04);
+      const th = P('thigh' + s), kn = P('shin' + s), an = P('foot' + s);
+      attachTo(limb(th, kn, 0.075, 0.058, legDark), 'thigh' + s, 1.05);
+      attachTo(limb(kn, an, 0.056, 0.040, legDark), 'shin' + s, 1.05);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.06, 0.22), darkCord);
+      foot.position.set(an.x, an.y - 0.02, an.z + 0.06);
+      attachTo(foot, 'foot' + s, 1.05);
+    }
+
+    // ---------- 6. garments (skinned to the skeleton) ----------
+    const seg = (name, a, b, radius) => ({ name, a, b, radius });
+    const SEGS = {
+      spine: [seg('hips', P('hips'), P('spine'), 1.0), seg('spine', P('spine'), P('chest'), 1.0), seg('chest', P('chest'), P('neck'), 1.2)],
+      skirt: [seg('hips', P('hips'), P('spine'), 1.15), seg('thighL', P('thighL'), P('shinL'), 0.95), seg('thighR', P('thighR'), P('shinR'), 0.95)],
+      sleeveL: [seg('chest', P('chest'), P('neck'), 0.40), seg('upper_armL', P('upper_armL'), P('forearmL'), 1.25), seg('forearmL', P('forearmL'), P('handL'), 1.0)],
+      sleeveR: [seg('chest', P('chest'), P('neck'), 0.40), seg('upper_armR', P('upper_armR'), P('forearmR'), 1.25), seg('forearmR', P('forearmR'), P('handR'), 1.0)]
+    };
+    const bonesFor = names => names.map(n => B[n]).filter(Boolean);
+    const garment = (mesh, segs, bones, rigidBone) => {
+      if (rigid) {
+        if (rigidBone) B[rigidBone].attach(mesh);
+        else g.add(mesh);
+        return mesh;
+      }
+      return window.skinGarment(THREE, mesh, segs, bones, root);
+    };
+
+    // coat
+    const coat = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.165, 0.56, 16, 4, true), blackKimono);
+    coat.position.set(0, 1.26, -0.005);
+    garment(coat, SEGS.spine, bonesFor(['hips', 'spine', 'chest', 'neck']), 'spine');
+
+    // collar strips
+    for (const sx of [1, -1]) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.34, 0.035), plainBlack);
+      strip.position.set(sx * 0.085, 1.31, 0.135);
+      strip.rotation.z = sx * 0.30; strip.rotation.x = -0.12;
+      garment(strip, SEGS.spine, bonesFor(['hips', 'spine', 'chest', 'neck']), 'chest');
+    }
+
+    // sleeves
+    for (const s of ['L', 'R']) {
+      const sx = s === 'L' ? 1 : -1;
+      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.138, 0.80, 16, 4, true), plainBlack);
+      sleeve.position.set(sx * 0.158, 1.06, -0.005);
+      sleeve.rotation.z = -sx * 0.13;
+      garment(sleeve, SEGS['sleeve' + s], bonesFor(['chest', 'neck', 'upper_arm' + s, 'forearm' + s, 'hand' + s]), 'upper_arm' + s);
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.139, 0.139, 0.03, 16, 1, true), toon(0x07060a));
+      cuff.position.set(sx * 0.212, 0.655, -0.005); cuff.rotation.z = -sx * 0.13;
+      garment(cuff, SEGS['sleeve' + s], bonesFor(['chest', 'neck', 'upper_arm' + s, 'forearm' + s, 'hand' + s]), 'upper_arm' + s);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.072, 12, 10), plainBlack);
+      cap.position.copy(P('upper_arm' + s)).add(new THREE.Vector3(sx * 0.008, 0.03, 0));
+      attachTo(cap, 'upper_arm' + s, 1.06);
+    }
+
+    // sash + cord + knot
+    const sash = new THREE.Mesh(new THREE.CylinderGeometry(0.163, 0.168, 0.13, 16), cream);
+    sash.position.set(0, 1.07, -0.005);
+    garment(sash, SEGS.spine, bonesFor(['hips', 'spine', 'chest']), 'hips');
+    const cord = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.011, 6, 20), darkCord);
+    cord.position.set(0, 1.07, -0.005); cord.rotation.x = Math.PI / 2;
+    garment(cord, SEGS.spine, bonesFor(['hips', 'spine', 'chest']), 'hips');
+    const knot = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.055, 0.035), cream);
+    knot.position.set(0.03, 1.07, 0.16);
+    garment(knot, SEGS.spine, bonesFor(['hips', 'spine', 'chest']), 'hips');
+
+    // skirt with a torn hem
+    const skirtGeo = new THREE.CylinderGeometry(0.172, 0.345, 1.02, 20, 8, true);
+    const sp = skirtGeo.attributes.position;
+    for (let i = 0; i < sp.count; i++) {
+      if (sp.getY(i) < -0.45) {
+        const a = Math.atan2(sp.getZ(i), sp.getX(i));
+        sp.setY(i, sp.getY(i) - (Math.sin(a * 7.3) * 0.5 + 0.5) * 0.10);
+      }
+    }
+    skirtGeo.computeVertexNormals();
+    const skirt = new THREE.Mesh(skirtGeo, blackKimono);
+    skirt.position.set(0, 0.57, -0.01);
+    garment(skirt, SEGS.skirt, bonesFor(['hips', 'spine', 'thighL', 'thighR']), 'hips');
+
+    // ---------- 7. hair: high ponytail ----------
+    const hairMat = toon(0x0d0b12);
+    const tailRoot = new THREE.Group();
+    tailRoot.position.set(0, 1.80, -0.09);
+    tailRoot.rotation.x = 0.42;
+    B['head_1'].attach(tailRoot);
+    const segs = [];
+    let parent = tailRoot;
+    for (let i = 0; i < 9; i++) {
+      const sg = new THREE.Group();
+      sg.position.set(0, i === 0 ? 0 : -0.15, 0);
+      sg.rotation.x = i === 0 ? 0.12 : -0.30;
+      const r = 0.072 - i * 0.0055;
+      for (let k = 0; k < 3; k++) {
+        const m = new THREE.Mesh(new THREE.ConeGeometry(r * (k === 0 ? 1 : 0.62), 0.19 - k * 0.02, k === 0 ? 8 : 6), hairMat);
+        m.rotation.x = Math.PI;
+        m.position.set((k - 1) * r * 0.55, -0.09, k === 1 ? 0.045 : 0);
+        sg.add(m);
+        const o = new THREE.Mesh(m.geometry, outlineMat); o.scale.setScalar(1.1); m.add(o);
+      }
+      parent.add(sg); segs.push(sg); parent = sg;
+    }
+    const tie = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.013, 6, 14), cream);
+    tie.position.set(0, 1.79, -0.10); tie.rotation.x = Math.PI / 2 + 0.42;
+    B['head_1'].attach(tie);
+
+    // ---------- 8. katana ----------
+    const kat = new THREE.Group();
+    const bladeG = new THREE.Group(); kat.add(bladeG);
+    let by = 0.06, bz = 0;
+    for (let i = 0; i < 7; i++) {
+      const sgm = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.155, 0.05 - i * 0.003), steel);
+      sgm.position.set(0, by, bz); sgm.rotation.x = 0.016 * i;
+      bladeG.add(sgm); by += 0.152; bz += 0.0065 * i;
+    }
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.13, 4), steel);
+    tip.position.set(0, by + 0.03, bz); tip.rotation.x = 0.28; bladeG.add(tip);
+    const tsuba = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.018, 12), darkCord); kat.add(tsuba);
+    const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.3, 8), cream); hilt.position.y = -0.16; kat.add(hilt);
+    kat.position.copy(P('handR')); kat.rotation.set(-0.22, 0.12, Math.PI * 0.90);
+    B['handR'].attach(kat);
+
+    root.add(g);
+    return { root, bones: B, ponytail: segs, katana: kat, rigid };
+  };
+
+  // -------------------------------------------------------------------------
+  // HeroRig: drives the bones from the game's hero state.
+  // -------------------------------------------------------------------------
+  window.HeroRig = function (THREE, gltfScene, opts) {
+    const built = window.buildHero(THREE, gltfScene, opts);
+    const B = built.bones;
+    const rest = {};
+    ['upper_armL','upper_armR','forearmL','forearmR','thighL','thighR','shinL','shinR','spine','chest','neck','head_1','hips']
+      .forEach(n => { if (B[n]) rest[n] = B[n].quaternion.clone(); });
+
+    const _pq = new THREE.Quaternion(), _restW = new THREE.Quaternion(), _q = new THREE.Quaternion();
+    function wrot(name, ax, ay, az) {
+      const b = B[name]; if (!b || !rest[name]) return;
+      b.parent.getWorldQuaternion(_pq);
+      _restW.copy(_pq).multiply(rest[name]);
+      _q.setFromEuler(new THREE.Euler(ax, ay, az, 'XYZ'));
+      _q.multiply(_restW);
+      b.quaternion.copy(_pq.invert().multiply(_q));
+    }
+
+    let phase = 0, t = 0;
+    const tail = built.ponytail;
+    const tailPhase = tail.map((_, i) => i * 0.55);
+
+    function update(hero, dt, now) {
+      t += dt;
+      const run = Math.min(1, hero.speed / 7.5);
+      const moving = run > 0.06;
+      if (moving) phase += dt * (5.2 + run * 7.4);
+      const idle = Math.sin(t * 1.7);
+      const swing = Math.sin(phase), swing2 = Math.sin(phase + Math.PI);
+
+      if (moving) {
+        wrot('thighL', swing * 0.44 * run, 0, 0);
+        wrot('thighR', swing2 * 0.44 * run, 0, 0);
+        wrot('shinL', -Math.max(0, -swing) * 0.85 * run, 0, 0);
+        wrot('shinR', -Math.max(0, -swing2) * 0.85 * run, 0, 0);
+        wrot('upper_armL', swing2 * 0.42 * run, 0, 0);
+        wrot('upper_armR', swing * 0.30 * run, 0, 0);
+        wrot('forearmL', -0.25 - run * 0.25, 0, 0);
+        wrot('forearmR', -0.35 - run * 0.15, 0, 0);
+        wrot('spine', 0.04 + run * 0.10, Math.sin(phase) * 0.05 * run, 0);
+        wrot('chest', 0, -Math.sin(phase) * 0.06 * run, 0);
+        wrot('neck', -run * 0.06, 0, 0);
+      } else {
+        wrot('thighL', 0, 0, 0); wrot('thighR', 0, 0, 0);
+        wrot('shinL', 0, 0, 0); wrot('shinR', 0, 0, 0);
+        wrot('upper_armL', idle * 0.03, 0, idle * 0.02);
+        wrot('upper_armR', idle * 0.03, 0, -idle * 0.02);
+        wrot('forearmL', -0.12, 0, 0); wrot('forearmR', -0.22, 0, 0);
+        wrot('spine', idle * 0.02, 0, 0);
+        wrot('chest', idle * 0.015, 0, 0);
+        wrot('neck', -idle * 0.02, 0, 0);
+      }
+
+      if (hero.isAttacking && hero.attackTimer > 0) {
+        const p = 1 - hero.attackTimer / 0.28;
+        const wind = Math.min(1, p / 0.25);
+        const strike = Math.max(0, (p - 0.25) / 0.75);
+        const side = hero.comboStep % 2 === 1 ? 1 : -1;
+        wrot('upper_armR', -2.0 + wind * 0.5 + strike * 2.1, side * (0.4 - strike * 1.1), -0.5 + strike * 0.9);
+        wrot('forearmR', -0.9 + strike * 0.7, 0, 0);
+        wrot('upper_armL', -0.5 + strike * 0.5, 0, 0.35);
+        wrot('spine', 0.05, side * (0.35 - strike * 0.85), 0);
+        wrot('chest', 0, side * (0.25 - strike * 0.6), 0);
+        wrot('hips', 0, side * (0.1 - strike * 0.3), 0);
+      } else if (hero.spiritBladeTimer > 0) {
+        wrot('upper_armR', -0.5, 0.2, -0.25);
+        wrot('forearmR', -0.6, 0, 0);
+        wrot('hips', 0, 0, 0);
+      } else {
+        wrot('hips', 0, 0, 0);
+      }
+
+      const lean = hero.isAttacking ? 0.5 : 0;
+      tail.forEach((sg, i) => {
+        const lag = Math.sin(t * (6.5 - i * 0.35) - tailPhase[i]) * (0.10 + run * 0.14) * (0.5 + i * 0.16);
+        const drag = run * 0.30 + lean * 0.5;
+        sg.rotation.x = (i === 0 ? 0.12 : -0.30) - drag * 0.35 + lag;
+        sg.rotation.z = Math.sin(t * 2.1 - tailPhase[i]) * 0.06 * (0.4 + i * 0.2);
+      });
+    }
+
+    const tipV = new THREE.Vector3();
+    function tip() {
+      const b = built.katana; b.updateMatrixWorld(true);
+      tipV.set(0, 1.15, 0); b.localToWorld(tipV); return tipV;
+    }
+
+    return { root: built.root, update, tip, bones: B, rigid: built.rigid };
+  };
+})();
 
 </script>
   <!-- Google Font: Cairo & Inter -->
@@ -4138,7 +4235,7 @@ window.HeroRig = function (THREE, gltfScene) {
 <body>
   <div id="app-stage">
     <!-- Single Clean Build Badge -->
-    <div id="build-badge">BUILD v2.1.2</div>
+    <div id="build-badge">BUILD v2.2.0</div>
 
     <!-- 3D Viewport -->
     <div id="game-canvas-wrap"></div>
@@ -4341,7 +4438,7 @@ window.HeroRig = function (THREE, gltfScene) {
   /* =========================================================================
    * 1. CONSTANTS, SAVE DATA & GAME STATE
    * ========================================================================= */
-  const BUILD_VERSION = 'v2.1.2';
+  const BUILD_VERSION = 'v2.2.0';
   const SAVE_KEY = 'samurai_tower_50_save_v1';
 
   const DEFAULT_SAVE = {
@@ -4733,7 +4830,8 @@ window.HeroRig = function (THREE, gltfScene) {
     if (!window.HeroRig || !THREE.GLTFLoader) return;
     new THREE.GLTFLoader().load('hero.vrm', (gltf) => {
       try {
-        heroRig = window.HeroRig(THREE, gltf.scene);
+        const RIGID = /[?&]rigid=1/.test(location.search);
+        heroRig = window.HeroRig(THREE, gltf.scene, { rigid: RIGID });
         heroRig.root.traverse(o => { if (o.isMesh || o.isSkinnedMesh) o.frustumCulled = false; });
         heroGroup.add(heroRig.root);
         for (const c of PRIM_HERO) c.visible = false;
