@@ -1,0 +1,1551 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>أسطورة الساموراي - برج الـ ٥٠ طابق</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Google Font: Cairo & Inter -->
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;900&family=Inter:wght@600;700;900&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #0b0812;
+      font-family: 'Cairo', 'Inter', sans-serif;
+      color: #fff6e5;
+    }
+
+    /* Auto-Landscape CSS Fallback (No nagging rotate-phone overlay) */
+    #app-stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      transform-origin: center center;
+    }
+    body.force-landscape-fallback #app-stage {
+      width: 100vh !important;
+      height: 100vw !important;
+      top: 50% !important;
+      left: 50% !important;
+      right: auto !important;
+      bottom: auto !important;
+      transform: translate(-50%, -50%) rotate(90deg) !important;
+    }
+    body.force-landscape-fallback #game-canvas-wrap {
+      width: 100% !important;
+      height: 100% !important;
+    }
+
+    #game-canvas-wrap {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    #game-canvas-wrap canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+      touch-action: none;
+    }
+
+    /* Cel-Shaded Anime UI Panels & Buttons */
+    .anime-panel {
+      background: linear-gradient(145deg, rgba(22, 16, 28, 0.88), rgba(14, 10, 20, 0.94));
+      border: 2px solid rgba(251, 191, 36, 0.45);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(8px);
+    }
+    .anime-btn {
+      background: linear-gradient(180deg, #e11d48 0%, #9f1239 100%);
+      border: 2px solid #fda4af;
+      box-shadow: 0 4px 0 #4c0519, 0 8px 20px rgba(225, 29, 72, 0.4);
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+    .anime-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 #4c0519;
+    }
+    .anime-btn-dark {
+      background: linear-gradient(180deg, #272033 0%, #15101d 100%);
+      border: 2px solid rgba(251, 191, 36, 0.45);
+      box-shadow: 0 3px 0 #09060d;
+      transition: transform 0.08s ease;
+    }
+    .anime-btn-dark:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 #09060d;
+    }
+
+    /* Single Fixed Build Badge */
+    #build-badge {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      z-index: 60;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      background: rgba(245, 158, 11, 0.2);
+      border: 1px solid rgba(252, 211, 77, 0.65);
+      color: #fde68a;
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      pointer-events: none;
+    }
+
+    /* Floating Damage Numbers */
+    @keyframes dmgFloat {
+      0% { transform: translate(-50%, 0) scale(0.8); opacity: 1; }
+      30% { transform: translate(-50%, -22px) scale(1.18); opacity: 1; }
+      100% { transform: translate(-50%, -56px) scale(0.95); opacity: 0; }
+    }
+    .dmg-num {
+      position: absolute;
+      font-weight: 900;
+      text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000;
+      animation: dmgFloat 0.75s ease-out forwards;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    /* Touch Controls */
+    #joystick-base {
+      width: 116px;
+      height: 116px;
+      border-radius: 9999px;
+      background: rgba(15, 10, 22, 0.45);
+      border: 2px solid rgba(251, 191, 36, 0.5);
+      position: relative;
+      touch-action: none;
+    }
+    #joystick-knob {
+      width: 48px;
+      height: 48px;
+      border-radius: 9999px;
+      background: radial-gradient(circle at 35% 35%, #fde68a, #d97706);
+      border: 2px solid #fff6e5;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Compact Landscape Touch Controls */
+    @media (max-height: 500px) and (orientation: landscape) {
+      #joystick-base { width: 96px; height: 96px; }
+      #joystick-knob { width: 40px; height: 40px; }
+      .skill-btn { width: 46px !important; height: 46px !important; }
+      #t-btn-attack { width: 68px !important; height: 68px !important; font-size: 0.9rem !important; }
+      #t-btn-dodge { width: 48px !important; height: 48px !important; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app-stage">
+    <!-- Single Clean Build Badge -->
+    <div id="build-badge">BUILD v2.0.0</div>
+
+    <!-- 3D Viewport -->
+    <div id="game-canvas-wrap"></div>
+
+    <!-- Floating Damage Container -->
+    <div id="damage-layer" class="fixed inset-0 pointer-events-none z-30 overflow-hidden"></div>
+
+    <!-- Start Screen -->
+    <div id="start-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-center p-4"
+         style="background: radial-gradient(circle at center, rgba(44,24,42,0.72), rgba(10,8,16,0.92));">
+      <div class="anime-panel rounded-3xl p-6 sm:p-8 max-w-lg w-full text-center relative overflow-hidden">
+        <h1 class="text-3xl sm:text-4xl font-black text-amber-200 mb-2 drop-shadow">أسطورة الساموراي</h1>
+        <p class="text-sm sm:text-base text-rose-200/90 font-bold mb-5">برج الـ ٥٠ طابق</p>
+        <p class="text-xs sm:text-sm text-amber-50/80 mb-6 leading-relaxed">
+          عالم ياباني قديم مرسوم بأسلوب الأنمي. قاتل وحوش الغابة، اعثر على آثار الأبطال المخفية، واصعد برج الـ ٥٠ طابق.
+        </p>
+        <div class="flex flex-col sm:flex-row gap-3 justify-center">
+          <button id="btn-start" class="anime-btn px-6 py-3 rounded-2xl font-black text-base text-white cursor-pointer">
+            ابدأ اللعب (كيبورد وماوس)
+          </button>
+          <button id="btn-start-touch" class="anime-btn-dark px-6 py-3 rounded-2xl font-bold text-sm text-amber-200 cursor-pointer">
+            وضع اللمس (موبايل عرضي)
+          </button>
+        </div>
+        <div class="mt-5 text-[11px] text-amber-100/60">
+          WASD للمشي · ماوس لتدوير الكاميرا · كليك للضرب أثناء الجري · Space للتفادي · 1-4 مهارات · E للتفاعل · Tab للسجل
+        </div>
+      </div>
+    </div>
+
+    <!-- Main HUD -->
+    <div id="hud" class="fixed inset-0 z-20 pointer-events-none hidden flex flex-col justify-between p-3 sm:p-4">
+      <!-- Top Row -->
+      <div class="flex items-start justify-between gap-2">
+        <!-- Player Stats (Top-Right in RTL) -->
+        <div class="anime-panel rounded-2xl px-3.5 py-2.5 min-w-[200px] sm:min-w-[240px]">
+          <div class="flex items-center justify-between text-xs font-bold mb-1">
+            <span class="text-amber-200">ساموراي · لفل <span id="hud-level">1</span></span>
+            <span id="hud-zone" class="text-emerald-300 text-[11px]">غابة الأرز</span>
+          </div>
+          <!-- HP Bar -->
+          <div class="w-full h-3 bg-black/60 rounded-full overflow-hidden border border-white/20 mb-1">
+            <div id="hud-hp-bar" class="h-full bg-gradient-to-l from-rose-500 to-red-600 transition-all duration-150" style="width: 100%"></div>
+          </div>
+          <div class="flex justify-between text-[10px] text-amber-50/80 mb-1.5">
+            <span id="hud-hp-text">100 / 100</span>
+            <span>قوة الهجوم: <b id="hud-atk">12</b></span>
+          </div>
+          <!-- XP Bar -->
+          <div class="w-full h-1.5 bg-black/60 rounded-full overflow-hidden">
+            <div id="hud-xp-bar" class="h-full bg-gradient-to-l from-amber-300 to-yellow-500 transition-all duration-200" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Boss / Floor Bar (Center) -->
+        <div id="boss-hud" class="hidden anime-panel rounded-2xl px-4 py-2 min-w-[210px] max-w-md flex-1 text-center mx-2">
+          <div class="flex justify-between items-center text-xs font-black text-rose-200 mb-1">
+            <span id="boss-name">زعيم الطابق 1</span>
+            <span id="boss-hp-text">100 / 100</span>
+          </div>
+          <div class="w-full h-3 bg-black/70 rounded-full overflow-hidden border border-rose-400/50">
+            <div id="boss-hp-bar" class="h-full bg-gradient-to-l from-fuchsia-500 to-rose-600 transition-all duration-150" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <!-- Top-Left (RTL End): FPS & Menu -->
+        <div class="flex flex-col items-end gap-1.5 pointer-events-auto mt-6 sm:mt-0">
+          <div class="flex items-center gap-1.5">
+            <div id="hud-fps" class="px-2 py-1 rounded-xl bg-black/60 border border-white/20 text-emerald-300 font-bold text-[11px]">
+              60 FPS
+            </div>
+            <button id="btn-open-menu" class="anime-btn-dark px-3 py-1 rounded-xl text-xs font-bold text-amber-200 cursor-pointer">
+              السجل
+            </button>
+          </div>
+          <div id="hud-toast" class="hidden px-3 py-1 rounded-xl bg-amber-500/90 text-black font-black text-xs shadow-lg"></div>
+        </div>
+      </div>
+
+      <!-- Interact Prompt (Center Bottom) -->
+      <div class="flex flex-col items-center gap-2 mb-1">
+        <div id="interact-prompt" class="hidden pointer-events-auto anime-panel px-4 py-2 rounded-2xl text-xs sm:text-sm font-black text-amber-200 flex items-center gap-2 cursor-pointer">
+          <span id="interact-text">اضغط E للدخول إلى البرج</span>
+        </div>
+
+        <!-- Desktop Skills Bar -->
+        <div id="desktop-skills" class="hidden sm:flex items-center gap-2 pointer-events-auto">
+          <button data-skill="1" class="skill-btn anime-btn-dark w-12 h-12 rounded-xl flex flex-col items-center justify-center relative cursor-pointer">
+            <span class="text-sm font-black text-amber-300">1</span>
+            <span class="text-[9px] text-white/80">ريح</span>
+            <div class="cd-overlay hidden absolute inset-0 bg-black/75 rounded-xl flex items-center justify-center text-xs font-black text-white"></div>
+          </button>
+          <button data-skill="2" class="skill-btn anime-btn-dark w-12 h-12 rounded-xl flex flex-col items-center justify-center relative cursor-pointer">
+            <span class="text-sm font-black text-rose-300">2</span>
+            <span class="text-[9px] text-white/80">نصل</span>
+            <div class="cd-overlay hidden absolute inset-0 bg-black/75 rounded-xl flex items-center justify-center text-xs font-black text-white"></div>
+          </button>
+          <button data-skill="3" class="skill-btn anime-btn-dark w-12 h-12 rounded-xl flex flex-col items-center justify-center relative cursor-pointer">
+            <span class="text-sm font-black text-cyan-300">3</span>
+            <span class="text-[9px] text-white/80">ومضة</span>
+            <div class="cd-overlay hidden absolute inset-0 bg-black/75 rounded-xl flex items-center justify-center text-xs font-black text-white"></div>
+          </button>
+          <button data-skill="4" class="skill-btn anime-btn-dark w-12 h-12 rounded-xl flex flex-col items-center justify-center relative cursor-pointer">
+            <span class="text-sm font-black text-emerald-300">4</span>
+            <span class="text-[9px] text-white/80">شفاء</span>
+            <div class="cd-overlay hidden absolute inset-0 bg-black/75 rounded-xl flex items-center justify-center text-xs font-black text-white"></div>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile Touch Controls -->
+    <div id="touch-controls" class="fixed inset-0 z-25 pointer-events-none hidden flex items-end justify-between p-4 sm:p-6">
+      <!-- Right side in RTL = Left side on screen for joystick -->
+      <div class="pointer-events-auto flex items-end" style="position: fixed; bottom: 20px; left: 22px;">
+        <div id="joystick-base">
+          <div id="joystick-knob"></div>
+        </div>
+      </div>
+
+      <!-- Action Buttons (Right side on screen) -->
+      <div class="pointer-events-auto flex flex-col items-end gap-2" style="position: fixed; bottom: 18px; right: 20px;">
+        <div class="flex gap-2">
+          <button data-skill="1" class="skill-btn anime-btn-dark w-12 h-12 rounded-full text-[11px] font-black text-amber-300">ريح</button>
+          <button data-skill="2" class="skill-btn anime-btn-dark w-12 h-12 rounded-full text-[11px] font-black text-rose-300">نصل</button>
+          <button data-skill="3" class="skill-btn anime-btn-dark w-12 h-12 rounded-full text-[11px] font-black text-cyan-300">ومضة</button>
+          <button data-skill="4" class="skill-btn anime-btn-dark w-12 h-12 rounded-full text-[11px] font-black text-emerald-300">شفاء</button>
+        </div>
+        <div class="flex items-center gap-3">
+          <button id="t-btn-interact" class="anime-btn-dark px-3 py-2 rounded-full text-xs font-bold text-amber-200">تفاعل</button>
+          <button id="t-btn-dodge" class="anime-btn-dark w-14 h-14 rounded-full text-xs font-black text-sky-200">تفادي</button>
+          <button id="t-btn-attack" class="anime-btn w-20 h-20 rounded-full text-base font-black text-white">ضرب</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Menu / Samurai Log Modal -->
+    <div id="menu-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 bg-black/70">
+      <div class="anime-panel rounded-3xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3 border-b border-amber-200/20">
+          <h2 class="text-lg sm:text-xl font-black text-amber-200">سجل الساموراي</h2>
+          <button id="btn-close-menu" class="anime-btn-dark px-3 py-1 rounded-xl text-xs font-bold cursor-pointer">إغلاق ✕</button>
+        </div>
+        <div class="p-4 sm:p-5 overflow-y-auto space-y-4 text-sm">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+            <div class="bg-black/40 rounded-xl p-2.5 border border-white/10">
+              <div class="text-[11px] text-amber-100/60">المستوى</div>
+              <div id="m-level" class="text-lg font-black text-amber-300">1</div>
+            </div>
+            <div class="bg-black/40 rounded-xl p-2.5 border border-white/10">
+              <div class="text-[11px] text-amber-100/60">الهجوم</div>
+              <div id="m-atk" class="text-lg font-black text-rose-300">12</div>
+            </div>
+            <div class="bg-black/40 rounded-xl p-2.5 border border-white/10">
+              <div class="text-[11px] text-amber-100/60">أعلى طابق</div>
+              <div id="m-floor" class="text-lg font-black text-emerald-300">0 / 50</div>
+            </div>
+            <div class="bg-black/40 rounded-xl p-2.5 border border-white/10">
+              <div class="text-[11px] text-amber-100/60">آثار الأبطال</div>
+              <div id="m-relics" class="text-lg font-black text-cyan-300">0 / 6</div>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="font-black text-amber-200 mb-2">السكيلز</h3>
+            <div id="m-skills-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+          </div>
+
+          <div>
+            <h3 class="font-black text-amber-200 mb-2">آثار الأبطال المخفية</h3>
+            <div id="m-relics-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+          </div>
+
+          <div class="flex flex-wrap gap-2 justify-between pt-2 border-t border-white/10">
+            <button id="btn-enter-tower-menu" class="anime-btn px-4 py-2 rounded-xl font-black text-xs text-white cursor-pointer">دخول البرج (التالي)</button>
+            <button id="btn-return-forest-menu" class="anime-btn-dark px-4 py-2 rounded-xl font-bold text-xs text-amber-200 cursor-pointer">العودة للغابة</button>
+            <button id="btn-reset-save" class="anime-btn-dark px-4 py-2 rounded-xl font-bold text-xs text-rose-300 cursor-pointer">إعادة ضبط الحفظ</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Death / Victory Overlay -->
+    <div id="death-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 bg-black/75">
+      <div class="anime-panel rounded-3xl p-6 max-w-sm w-full text-center">
+        <h2 id="death-title" class="text-2xl font-black text-rose-400 mb-2">سقط الساموراي</h2>
+        <p id="death-desc" class="text-sm text-amber-100/80 mb-5">يمكنك العودة للغابة أو إعادة المحاولة.</p>
+        <div class="flex gap-3 justify-center">
+          <button id="btn-respawn-forest" class="anime-btn px-5 py-2.5 rounded-xl font-black text-sm text-white cursor-pointer">العودة للغابة</button>
+          <button id="btn-retry-floor" class="anime-btn-dark px-5 py-2.5 rounded-xl font-bold text-sm text-amber-200 cursor-pointer hidden">إعادة الطابق</button>
+        </div>
+      </div>
+    </div>
+  </div> <!-- end #app-stage -->
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================================
+   * 1. CONSTANTS, SAVE DATA & GAME STATE
+   * ========================================================================= */
+  const BUILD_VERSION = 'v2.0.0';
+  const SAVE_KEY = 'samurai_tower_50_save_v1';
+
+  const DEFAULT_SAVE = {
+    level: 1,
+    xp: 0,
+    maxFloorCleared: 0,
+    unlockedSkills: [1],
+    relics: [],
+    kills: 0
+  };
+
+  function loadSave() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return { ...DEFAULT_SAVE, unlockedSkills: [...DEFAULT_SAVE.unlockedSkills], relics: [] };
+      const parsed = JSON.parse(raw);
+      return {
+        level: Number(parsed.level) || 1,
+        xp: Number(parsed.xp) || 0,
+        maxFloorCleared: Number(parsed.maxFloorCleared) || 0,
+        unlockedSkills: Array.isArray(parsed.unlockedSkills) ? parsed.unlockedSkills : [1],
+        relics: Array.isArray(parsed.relics) ? parsed.relics : [],
+        kills: Number(parsed.kills) || 0
+      };
+    } catch {
+      return { ...DEFAULT_SAVE, unlockedSkills: [...DEFAULT_SAVE.unlockedSkills], relics: [] };
+    }
+  }
+
+  let save = loadSave();
+  function persistSave() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {}
+  }
+
+  const SKILLS_DEF = {
+    1: { name: 'موجة الريح', desc: 'ضربة سيف هوائية بعيدة المدى', cd: 3.5, unlock: 'متاحة من البداية' },
+    2: { name: 'نصل الروح', desc: 'يضاعف قوة الضربات لمدة 6 ثوانٍ', cd: 10, unlock: 'لفل 3 أو الطابق 2' },
+    3: { name: 'ومضة البرق', desc: 'اندفاع قاطع للأمام يضرب كل وحش', cd: 6, unlock: 'لفل 6 أو الطابق 5' },
+    4: { name: 'تنفس القمر', desc: 'يستعيد 45% من الصحة فوراً', cd: 14, unlock: 'لفل 10 أو الطابق 10' }
+  };
+
+  const RELICS_DEF = [
+    { id: 'r1', name: 'تميمة الأرز القديم', bonus: '+5 هجوم', atk: 5, hp: 0, pos: [-22, -18] },
+    { id: 'r2', name: 'قلادة الضريح المنسي', bonus: '+25 صحة', atk: 0, hp: 25, pos: [26, -24] },
+    { id: 'r3', name: 'حجر الفجر القرمزي', bonus: '+8 هجوم', atk: 8, hp: 0, pos: [-30, 14] },
+    { id: 'r4', name: 'ريشة البوم الصامت', bonus: '+30 صحة', atk: 0, hp: 30, pos: [28, 22] },
+    { id: 'r5', name: 'خاتم الساموراي الأول', bonus: '+12 هجوم', atk: 12, hp: 0, pos: [0, -34] },
+    { id: 'r6', name: 'مرآة النجوم الخفية', bonus: '+40 صحة', atk: 0, hp: 40, pos: [-16, 30] }
+  ];
+
+  function calcStats() {
+    let relicAtk = 0, relicHp = 0;
+    for (const r of RELICS_DEF) {
+      if (save.relics.includes(r.id)) { relicAtk += r.atk; relicHp += r.hp; }
+    }
+    return {
+      maxHp: 100 + (save.level - 1) * 18 + relicHp,
+      attack: 12 + (save.level - 1) * 5 + relicAtk,
+      xpNeeded: 50 + (save.level - 1) * 35
+    };
+  }
+
+  /* =========================================================================
+   * 2. AUDIO (Web Audio API - No external files)
+   * ========================================================================= */
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  }
+  function sfxSlash() {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(110, now + 0.14);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + 0.16);
+  }
+  function sfxHit() {
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.1);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + 0.12);
+  }
+
+  /* =========================================================================
+   * 3. THREE.JS SCENE (CEL-SHADED, ZERO SHADOWS)
+   * ========================================================================= */
+  const canvasWrap = document.getElementById('game-canvas-wrap');
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x3a2438, 0.015);
+
+  const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 220);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = false; // Zero shadows per specification
+  canvasWrap.appendChild(renderer.domElement);
+
+  // 3-band Toon Gradient Map
+  function createToonGradient() {
+    const c = document.createElement('canvas');
+    c.width = 4; c.height = 1;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#555'; ctx.fillRect(0, 0, 1, 1);
+    ctx.fillStyle = '#aaa'; ctx.fillRect(1, 0, 1, 1);
+    ctx.fillStyle = '#eee'; ctx.fillRect(2, 0, 2, 1);
+    const tex = new THREE.CanvasTexture(c);
+    tex.minFilter = THREE.NearestFilter;
+    tex.magFilter = THREE.NearestFilter;
+    return tex;
+  }
+  const toonGrad = createToonGradient();
+
+  function toonMat(color) {
+    return new THREE.MeshToonMaterial({ color, gradientMap: toonGrad });
+  }
+  const outlineMat = new THREE.MeshBasicMaterial({ color: 0x120d16, side: THREE.BackSide });
+
+  function addOutline(mesh, scale = 1.06) {
+    const out = new THREE.Mesh(mesh.geometry, outlineMat);
+    out.scale.setScalar(scale);
+    mesh.add(out);
+    return out;
+  }
+
+  // Lighting (Flat bright anime lighting, no shadows)
+  const hemiLight = new THREE.HemisphereLight(0xffe2c6, 0x3b2a47, 1.15);
+  scene.add(hemiLight);
+  const dirLight = new THREE.DirectionalLight(0xffcf9e, 0.9);
+  dirLight.position.set(18, 28, 12);
+  scene.add(dirLight);
+
+  // Sky Dome (Sunset + Starry Night)
+  const skyCanvas = document.createElement('canvas');
+  skyCanvas.width = 512; skyCanvas.height = 256;
+  const sctx = skyCanvas.getContext('2d');
+  const sgrad = sctx.createLinearGradient(0, 0, 0, 256);
+  sgrad.addColorStop(0.0, '#090b1f');
+  sgrad.addColorStop(0.38, '#1e1636');
+  sgrad.addColorStop(0.68, '#7a2e4d');
+  sgrad.addColorStop(0.88, '#e87c4b');
+  sgrad.addColorStop(1.0, '#f5b067');
+  sctx.fillStyle = sgrad; sctx.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 140; i++) {
+    sctx.fillStyle = `rgba(255,248,220,${0.4 + Math.random() * 0.6})`;
+    sctx.fillRect(Math.random() * 512, Math.random() * 120, Math.random() < 0.2 ? 2 : 1, Math.random() < 0.2 ? 2 : 1);
+  }
+  const skyTex = new THREE.CanvasTexture(skyCanvas);
+  const skyMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(150, 24, 16),
+    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
+  );
+  scene.add(skyMesh);
+
+  /* =========================================================================
+   * 4. GENSHIN-STYLE SAMURAI HERO MODEL + PHYSICS
+   * ========================================================================= */
+  const heroGroup = new THREE.Group();
+  scene.add(heroGroup);
+
+  const skinMat = toonMat(0xfbe0c8);
+  const hairMat = toonMat(0x16141d);
+  const kimonoMat = toonMat(0x18151f);
+  const innerWhiteMat = toonMat(0xf3eee6);
+  const crimsonMat = toonMat(0xb91c3c);
+  const goldMat = toonMat(0xe5b84b);
+  const bladeMat = new THREE.MeshBasicMaterial({ color: 0xeaf4ff });
+
+  // Torso Pivot
+  const torsoPivot = new THREE.Group();
+  torsoPivot.position.y = 1.05;
+  heroGroup.add(torsoPivot);
+
+  // Slim tall waist & chest
+  const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.17, 0.56, 10), kimonoMat);
+  chest.position.y = 0.28;
+  addOutline(chest, 1.07);
+  torsoPivot.add(chest);
+
+  // Open-chest skin triangle + white/crimson lapel trim
+  const chestSkin = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 4), skinMat);
+  chestSkin.rotation.z = Math.PI;
+  chestSkin.position.set(0, 0.36, 0.18);
+  torsoPivot.add(chestSkin);
+
+  const lapelL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.05), innerWhiteMat);
+  lapelL.position.set(0.09, 0.34, 0.19);
+  lapelL.rotation.z = -0.32;
+  torsoPivot.add(lapelL);
+  const lapelR = lapelL.clone();
+  lapelR.position.x = -0.09;
+  lapelR.rotation.z = 0.32;
+  torsoPivot.add(lapelR);
+
+  // Ornate Obi Sash + Gold ornament
+  const obi = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.22, 0.18, 12), crimsonMat);
+  obi.position.y = 0.02;
+  addOutline(obi, 1.06);
+  torsoPivot.add(obi);
+  const obiKnot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.08), goldMat);
+  obiKnot.position.set(0, 0.02, 0.21);
+  torsoPivot.add(obiKnot);
+
+  // Lower kimono skirt panels
+  const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.36, 0.62, 12), kimonoMat);
+  skirt.position.y = -0.32;
+  addOutline(skirt, 1.05);
+  torsoPivot.add(skirt);
+
+  // Dynamic Obi Tails (secondary physics)
+  const obiTails = [];
+  for (let side of [-1, 1]) {
+    const tailPivot = new THREE.Group();
+    tailPivot.position.set(side * 0.11, -0.04, -0.2);
+    const tailMesh = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.65, 0.03), crimsonMat);
+    tailMesh.position.y = -0.32;
+    addOutline(tailMesh, 1.1);
+    tailPivot.add(tailMesh);
+    torsoPivot.add(tailPivot);
+    obiTails.push(tailPivot);
+  }
+
+  // Head (Anime proportions)
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0, 0.72, 0);
+  torsoPivot.add(headPivot);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 12), skinMat);
+  head.scale.set(0.95, 1.06, 0.96);
+  addOutline(head, 1.06);
+  headPivot.add(head);
+
+  // Calm Anime Eyes with white highlight
+  for (let side of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.PlaneGeometry(0.065, 0.055), new THREE.MeshBasicMaterial({ color: 0x16121f }));
+    eye.position.set(side * 0.075, -0.01, 0.205);
+    eye.rotation.y = side * 0.22;
+    headPivot.add(eye);
+    const shine = new THREE.Mesh(new THREE.PlaneGeometry(0.02, 0.02), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    shine.position.set(side * 0.075 + 0.012, 0.01, 0.21);
+    shine.rotation.y = side * 0.22;
+    headPivot.add(shine);
+  }
+
+  // Layered Messy Black Hair
+  const hairCrown = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), hairMat);
+  hairCrown.position.set(0, 0.05, -0.02);
+  hairCrown.scale.set(1.02, 0.95, 1.05);
+  addOutline(hairCrown, 1.05);
+  headPivot.add(hairCrown);
+
+  // Front bangs
+  for (let i = -2; i <= 2; i++) {
+    const bang = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.2, 5), hairMat);
+    bang.position.set(i * 0.055, 0.1, 0.18);
+    bang.rotation.x = 0.25;
+    bang.rotation.z = Math.PI + i * 0.08;
+    headPivot.add(bang);
+  }
+
+  // High Dynamic 4-Segment Ponytail
+  const ponytailSegments = [];
+  let pParent = headPivot;
+  for (let i = 0; i < 4; i++) {
+    const segPivot = new THREE.Group();
+    segPivot.position.set(0, i === 0 ? 0.18 : -0.24, i === 0 ? -0.18 : -0.04);
+    const segMesh = new THREE.Mesh(new THREE.ConeGeometry(0.09 - i * 0.015, 0.28, 7), hairMat);
+    segMesh.rotation.x = Math.PI;
+    segMesh.position.y = -0.12;
+    addOutline(segMesh, 1.08);
+    segPivot.add(segMesh);
+    pParent.add(segPivot);
+    ponytailSegments.push(segPivot);
+    pParent = segPivot;
+  }
+
+  // Arms & Katana
+  const rightArmPivot = new THREE.Group();
+  rightArmPivot.position.set(-0.31, 0.48, 0);
+  torsoPivot.add(rightArmPivot);
+  const rSleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.48, 8), kimonoMat);
+  rSleeve.position.y = -0.22;
+  addOutline(rSleeve, 1.06);
+  rightArmPivot.add(rSleeve);
+  const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), skinMat);
+  rHand.position.y = -0.5;
+  rightArmPivot.add(rHand);
+
+  // Katana attached to right hand
+  const katanaGroup = new THREE.Group();
+  katanaGroup.position.set(0, -0.5, 0.05);
+  katanaGroup.rotation.x = Math.PI * 0.46;
+  const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.34, 6), crimsonMat);
+  hilt.position.y = -0.14;
+  katanaGroup.add(hilt);
+  const tsuba = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.02, 10), goldMat);
+  tsuba.position.y = 0.03;
+  katanaGroup.add(tsuba);
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.025, 1.38, 0.055), bladeMat);
+  blade.position.y = 0.72;
+  katanaGroup.add(blade);
+  const bladeTip = new THREE.Vector3();
+  rightArmPivot.add(katanaGroup);
+
+  const leftArmPivot = new THREE.Group();
+  leftArmPivot.position.set(0.31, 0.48, 0);
+  torsoPivot.add(leftArmPivot);
+  const lSleeve = rSleeve.clone();
+  leftArmPivot.add(lSleeve);
+  const lHand = rHand.clone();
+  leftArmPivot.add(lHand);
+
+  // Legs
+  const leftLegPivot = new THREE.Group();
+  leftLegPivot.position.set(0.11, 0.85, 0);
+  heroGroup.add(leftLegPivot);
+  const legGeo = new THREE.CylinderGeometry(0.075, 0.06, 0.84, 8);
+  const lLeg = new THREE.Mesh(legGeo, kimonoMat);
+  lLeg.position.y = -0.42;
+  addOutline(lLeg, 1.07);
+  leftLegPivot.add(lLeg);
+
+  const rightLegPivot = new THREE.Group();
+  rightLegPivot.position.set(-0.11, 0.85, 0);
+  heroGroup.add(rightLegPivot);
+  const rLeg = lLeg.clone();
+  rightLegPivot.add(rLeg);
+
+  const hero = {
+    pos: new THREE.Vector3(0, 0, 12),
+    vel: new THREE.Vector3(),
+    yaw: Math.PI,
+    hp: calcStats().maxHp,
+    speed: 0,
+    walkCycle: 0,
+    isAttacking: false,
+    attackTimer: 0,
+    attackCooldown: 0,
+    lastAttackStart: 0,
+    dodgeTimer: 0,
+    staggerTimer: 0,
+    spiritBladeTimer: 0,
+    comboStep: 0,
+    comboTimer: 0
+  };
+
+  /* =========================================================================
+   * 5. WORLD & 50-FLOOR TOWER BUILDER
+   * ========================================================================= */
+  const worldGroup = new THREE.Group();
+  scene.add(worldGroup);
+
+  let enemies = [];
+  let slashes = [];
+  let relicMeshes = [];
+  let towerPortalPos = null;
+  let currentMode = 'overworld'; // 'overworld' | 'tower'
+  let currentFloor = 0;
+
+  function clearWorld() {
+    while (worldGroup.children.length > 0) worldGroup.remove(worldGroup.children[0]);
+    enemies = [];
+    relicMeshes = [];
+    towerPortalPos = null;
+  }
+
+  function makeCedar(x, z, scale = 1) {
+    const g = new THREE.Group();
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * scale, 0.45 * scale, 5.2 * scale, 7), toonMat(0x3f2d22));
+    trunk.position.y = 2.6 * scale;
+    addOutline(trunk, 1.05);
+    g.add(trunk);
+    for (let i = 0; i < 3; i++) {
+      const foliage = new THREE.Mesh(new THREE.ConeGeometry((2.3 - i * 0.5) * scale, 2.8 * scale, 7), toonMat(i === 0 ? 0x1d4d3a : 0x266347));
+      foliage.position.y = (4.8 + i * 1.65) * scale;
+      addOutline(foliage, 1.04);
+      g.add(foliage);
+    }
+    g.position.set(x, 0, z);
+    worldGroup.add(g);
+  }
+
+  function makeTorii(x, z, color = 0xb91c1c, scale = 1) {
+    const g = new THREE.Group();
+    const mat = toonMat(color);
+    for (let s of [-1, 1]) {
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * scale, 0.26 * scale, 5.2 * scale, 8), mat);
+      p.position.set(s * 2.1 * scale, 2.6 * scale, 0);
+      addOutline(p, 1.05);
+      g.add(p);
+    }
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(6.2 * scale, 0.45 * scale, 0.55 * scale), mat);
+    topBar.position.y = 5.1 * scale;
+    addOutline(topBar, 1.04);
+    g.add(topBar);
+    const midBar = new THREE.Mesh(new THREE.BoxGeometry(4.8 * scale, 0.28 * scale, 0.35 * scale), mat);
+    midBar.position.y = 4.15 * scale;
+    g.add(midBar);
+    g.position.set(x, 0, z);
+    worldGroup.add(g);
+  }
+
+  function makeLantern(x, z) {
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 1.4, 6), toonMat(0x6b6a72));
+    base.position.y = 0.7;
+    addOutline(base, 1.05);
+    g.add(base);
+    const glow = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), new THREE.MeshBasicMaterial({ color: 0xffd275 }));
+    glow.position.y = 1.55;
+    g.add(glow);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.6, 0.45, 6), toonMat(0x52515a));
+    cap.position.y = 1.95;
+    g.add(cap);
+    g.position.set(x, 0, z);
+    worldGroup.add(g);
+  }
+
+  function spawnEnemy(x, z, hp, atk, name, isBoss = false, color = 0x7c2d6e) {
+    const g = new THREE.Group();
+    const s = isBoss ? 1.85 : 1.0;
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.95 * s, 1.4 * s, 0.75 * s), toonMat(color));
+    body.position.y = 0.9 * s;
+    addOutline(body, 1.06);
+    g.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.42 * s, 10, 10), toonMat(isBoss ? 0x22101e : 0x3b1d2e));
+    head.position.y = 1.9 * s;
+    addOutline(head, 1.07);
+    g.add(head);
+    for (let side of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.12 * s, 0.08 * s, 0.08 * s), new THREE.MeshBasicMaterial({ color: 0xff3b5c }));
+      eye.position.set(side * 0.16 * s, 1.92 * s, 0.38 * s);
+      g.add(eye);
+    }
+    g.position.set(x, 0, z);
+    worldGroup.add(g);
+    enemies.push({
+      mesh: g, pos: g.position, hp, maxHp: hp, atk, name, isBoss,
+      attackCd: 1.0 + Math.random(), hitFlash: 0
+    });
+  }
+
+  function buildOverworld() {
+    clearWorld();
+    currentMode = 'overworld';
+    currentFloor = 0;
+    scene.fog.color.setHex(0x3a2438);
+    scene.fog.density = 0.015;
+    document.getElementById('hud-zone').textContent = 'غابة الأرز';
+    document.getElementById('boss-hud').classList.add('hidden');
+
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(55, 40), toonMat(0x3d382d));
+    ground.rotation.x = -Math.PI / 2;
+    worldGroup.add(ground);
+
+    // Path & Shrine
+    makeTorii(0, 0, 0xc81e1e, 1.15);
+    makeLantern(-3.2, 3); makeLantern(3.2, 3);
+    makeLantern(-3.2, -5); makeLantern(3.2, -5);
+
+    // Tower Entrance Portal
+    const portal = new THREE.Mesh(
+      new THREE.TorusGeometry(2.1, 0.25, 10, 24),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    portal.position.set(0, 2.3, -12);
+    worldGroup.add(portal);
+    towerPortalPos = new THREE.Vector3(0, 0, -12);
+
+    // Cedar Forest
+    for (let i = 0; i < 42; i++) {
+      const ang = (i / 42) * Math.PI * 2;
+      const dist = 16 + (i % 5) * 6.5;
+      const x = Math.cos(ang) * dist;
+      const z = Math.sin(ang) * dist;
+      if (Math.abs(x) < 5 && z < 8 && z > -16) continue;
+      makeCedar(x, z, 0.85 + (i % 3) * 0.25);
+    }
+
+    // Forest Monsters
+    for (let i = 0; i < 7; i++) {
+      const ang = (i / 7) * Math.PI * 2 + 0.4;
+      const d = 14 + (i % 2) * 8;
+      spawnEnemy(Math.cos(ang) * d, Math.sin(ang) * d, 45 + save.level * 12, 8 + save.level * 2, 'وحش الغابة', false, 0x5c2c59);
+    }
+
+    // Hidden Hero Relics
+    for (const r of RELICS_DEF) {
+      if (save.relics.includes(r.id)) continue;
+      const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+      orb.position.set(r.pos[0], 1.1, r.pos[1]);
+      worldGroup.add(orb);
+      relicMeshes.push({ mesh: orb, data: r });
+    }
+
+    hero.pos.set(0, 0, 12);
+    hero.yaw = Math.PI;
+    hero.hp = calcStats().maxHp;
+    updateHUD();
+  }
+
+  function enterTowerFloor(floor) {
+    clearWorld();
+    currentMode = 'tower';
+    currentFloor = Math.max(1, Math.min(50, floor));
+
+    const palettes = [
+      { fog: 0x2c2035, ground: 0x3a2e3f, boss: 0x8b1e4d, season: 'خريف القمر' },
+      { fog: 0x1e2e3d, ground: 0x2a3b47, boss: 0x1d4ed8, season: 'شتاء الجليد' },
+      { fog: 0x3a2626, ground: 0x452d2a, boss: 0xb91c1c, season: 'جحيم القرمزي' },
+      { fog: 0x1c3128, ground: 0x253d32, boss: 0x0f766e, season: 'ربيع الضباب' }
+    ];
+    const pal = palettes[(currentFloor - 1) % palettes.length];
+    scene.fog.color.setHex(pal.fog);
+    scene.fog.density = 0.018;
+    document.getElementById('hud-zone').textContent = `برج طابق ${currentFloor} · ${pal.season}`;
+
+    const arena = new THREE.Mesh(new THREE.CircleGeometry(24, 32), toonMat(pal.ground));
+    arena.rotation.x = -Math.PI / 2;
+    worldGroup.add(arena);
+
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      makeLantern(Math.cos(a) * 18, Math.sin(a) * 18);
+    }
+
+    // Fair boss scaling: never an impossible wall
+    const stats = calcStats();
+    const bossHp = Math.round(stats.attack * (8 + currentFloor * 1.4));
+    const bossAtk = Math.max(4, Math.round(8 + currentFloor * 1.6));
+    spawnEnemy(0, -10, bossHp, bossAtk, `حارس الطابق ${currentFloor}`, true, pal.boss);
+
+    document.getElementById('boss-hud').classList.remove('hidden');
+    hero.pos.set(0, 0, 12);
+    hero.yaw = Math.PI;
+    hero.hp = stats.maxHp;
+    updateHUD();
+  }
+
+  /* =========================================================================
+   * 6. COMBAT, SLASH WAVES & SKILLS
+   * ========================================================================= */
+  const skillCooldowns = { 1: 0, 2: 0, 3: 0, 4: 0 };
+
+  function spawnFloatingDmg(worldPos, text, color = '#fde68a') {
+    const p = worldPos.clone().project(camera);
+    if (p.z > 1) return;
+    const x = (p.x * 0.5 + 0.5) * window.innerWidth;
+    const y = (-p.y * 0.5 + 0.5) * window.innerHeight;
+    const el = document.createElement('div');
+    el.className = 'dmg-num text-lg sm:text-xl';
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    el.style.color = color;
+    el.textContent = text;
+    document.getElementById('damage-layer').appendChild(el);
+    setTimeout(() => el.remove(), 750);
+  }
+
+  function spawnSlashWave(origin, dir, color, radius, speed, life, dmgMult, hitRadius) {
+    const geo = new THREE.RingGeometry(radius * 0.65, radius, 16, 1, -Math.PI * 0.4, Math.PI * 0.8);
+    const mat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(origin);
+    mesh.position.y += 1.1;
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.rotation.z = Math.atan2(dir.x, dir.z) - Math.PI / 2;
+    scene.add(mesh);
+    slashes.push({ mesh, dir: dir.clone(), speed, life, maxLife: life, dmgMult, hitRadius, hitIds: new Set() });
+  }
+
+  function performAttack() {
+    const now = performance.now();
+    // Safety failsafe: never allow an attack state to stay stuck > 650ms
+    if (hero.isAttacking && (now - hero.lastAttackStart > 650)) {
+      hero.isAttacking = false;
+      hero.attackTimer = 0;
+      hero.attackCooldown = 0;
+    }
+    if (hero.attackCooldown > 0 || hero.staggerTimer > 0 || hero.hp <= 0) return;
+
+    hero.isAttacking = true;
+    hero.attackTimer = 0.28;
+    hero.attackCooldown = 0.28;
+    hero.lastAttackStart = now;
+    hero.comboStep = (hero.comboStep % 3) + 1;
+    hero.comboTimer = 0.95;
+
+    try {
+      ensureAudio();
+      sfxSlash();
+
+      // Strictly use hero's facing direction (NOT camera direction!)
+      const forward = new THREE.Vector3(Math.sin(hero.yaw), 0, Math.cos(hero.yaw)).normalize();
+      blade.getWorldPosition(bladeTip);
+      const origin = bladeTip.clone().lerp(hero.pos.clone().addScaledVector(forward, 1.35), 0.45);
+      origin.y = hero.pos.y;
+
+      // Light forward momentum when attacking while running (Genshin-style fluidity)
+      if (hero.speed > 1.2) {
+        hero.vel.addScaledVector(forward, 2.2);
+      }
+
+      const isSpirit = hero.spiritBladeTimer > 0;
+      const color = isSpirit ? 0xff2e55 : (hero.comboStep === 3 ? 0xfbbf24 : 0xfff3d1);
+      const mult = (hero.comboStep === 3 ? 1.45 : 1.0) * (isSpirit ? 2.0 : 1.0);
+      spawnSlashWave(origin, forward, color, hero.comboStep === 3 ? 1.25 : 0.95, 4.2, 0.22, mult, 2.9);
+    } catch (err) {
+      console.error('Attack execution error:', err);
+      hero.isAttacking = false;
+      hero.attackTimer = 0;
+      hero.attackCooldown = 0;
+    }
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('hud-toast');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.add('hidden'), 2400);
+  }
+
+  function grantXp(amount) {
+    save.xp += amount;
+    let stats = calcStats();
+    while (save.xp >= stats.xpNeeded) {
+      save.xp -= stats.xpNeeded;
+      save.level += 1;
+      stats = calcStats();
+      hero.hp = stats.maxHp;
+      showToast(`ارتقيت إلى المستوى ${save.level}!`);
+      if (save.level >= 3 && !save.unlockedSkills.includes(2)) save.unlockedSkills.push(2);
+      if (save.level >= 6 && !save.unlockedSkills.includes(3)) save.unlockedSkills.push(3);
+      if (save.level >= 10 && !save.unlockedSkills.includes(4)) save.unlockedSkills.push(4);
+    }
+    persistSave();
+    updateHUD();
+  }
+
+  function updateHUD() {
+    const stats = calcStats();
+    document.getElementById('hud-level').textContent = save.level;
+    document.getElementById('hud-atk').textContent = stats.attack;
+    document.getElementById('hud-hp-text').textContent = `${Math.max(0, Math.round(hero.hp))} / ${stats.maxHp}`;
+    document.getElementById('hud-hp-bar').style.width = `${Math.max(0, Math.min(100, (hero.hp / stats.maxHp) * 100))}%`;
+    document.getElementById('hud-xp-bar').style.width = `${Math.min(100, (save.xp / stats.xpNeeded) * 100)}%`;
+
+    const boss = enemies.find(e => e.isBoss);
+    if (boss) {
+      document.getElementById('boss-hud').classList.remove('hidden');
+      document.getElementById('boss-name').textContent = boss.name;
+      document.getElementById('boss-hp-text').textContent = `${Math.max(0, Math.round(boss.hp))} / ${boss.maxHp}`;
+      document.getElementById('boss-hp-bar').style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
+    } else {
+      document.getElementById('boss-hud').classList.add('hidden');
+    }
+  }
+
+  function triggerInteract() {
+    if (currentMode === 'overworld' && towerPortalPos && hero.pos.distanceTo(towerPortalPos) < 4.5) {
+      enterTowerFloor(Math.min(50, save.maxFloorCleared + 1));
+    }
+  }
+
+  /* =========================================================================
+   * 7. INPUT (KEYBOARD, MOUSE, TOUCH + AUTO-LANDSCAPE)
+   * ========================================================================= */
+  const keys = {};
+  let camYaw = 0;
+  let camPitch = 0.32;
+  let isDragging = false;
+  let lastMouseX = 0, lastMouseY = 0;
+  const joyVec = { x: 0, y: 0 };
+  let gameStarted = false;
+
+  window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
+    if (!gameStarted) return;
+    if (e.code === 'Space') { e.preventDefault(); performDodge(); }
+    if (e.code === 'KeyE') triggerInteract();
+    if (e.code === 'Digit1') castSkill(1);
+    if (e.code === 'Digit2') castSkill(2);
+    if (e.code === 'Digit3') castSkill(3);
+    if (e.code === 'Digit4') castSkill(4);
+  });
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    if (!gameStarted) return;
+    if (e.button === 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      performAttack();
+    }
+    isDragging = true;
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+  });
+  window.addEventListener('mouseup', () => { isDragging = false; });
+  window.addEventListener('mousemove', (e) => {
+    if (!isDragging || !gameStarted) return;
+    camYaw -= (e.clientX - lastMouseX) * 0.006;
+    camPitch = Math.max(0.12, Math.min(0.85, camPitch + (e.clientY - lastMouseY) * 0.005));
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+  });
+
+  // Virtual Joystick (remaps coordinates automatically under CSS landscape fallback)
+  const joyBase = document.getElementById('joystick-base');
+  const joyKnob = document.getElementById('joystick-knob');
+  let joyTouchId = null;
+  function updateJoy(clientX, clientY) {
+    const rect = joyBase.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const maxR = 40;
+    let dx = clientX - cx, dy = clientY - cy;
+    if (document.body.classList.contains('force-landscape-fallback')) {
+      const rx = dy;
+      const ry = -dx;
+      dx = rx;
+      dy = ry;
+    }
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+    joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    joyVec.x = dx / maxR;
+    joyVec.y = dy / maxR;
+  }
+  joyBase.addEventListener('touchstart', (e) => {
+    const t = e.changedTouches[0];
+    joyTouchId = t.identifier;
+    updateJoy(t.clientX, t.clientY);
+  }, { passive: true });
+  joyBase.addEventListener('touchmove', (e) => {
+    for (const t of e.changedTouches) if (t.identifier === joyTouchId) updateJoy(t.clientX, t.clientY);
+  }, { passive: true });
+  joyBase.addEventListener('touchend', () => {
+    joyTouchId = null; joyVec.x = 0; joyVec.y = 0;
+    joyKnob.style.transform = 'translate(-50%, -50%)';
+  });
+
+  // Attack / Dodge / Skill buttons
+  const atkBtn = document.getElementById('t-btn-attack');
+  atkBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); performAttack(); });
+  atkBtn.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); performAttack(); }, { passive: false });
+  const dodgeBtn = document.getElementById('t-btn-dodge');
+  dodgeBtn.addEventListener('touchstart', (e) => { e.preventDefault(); performDodge(); }, { passive: false });
+  dodgeBtn.addEventListener('click', performDodge);
+  document.getElementById('t-btn-interact').addEventListener('click', triggerInteract);
+  document.querySelectorAll('.skill-btn').forEach(btn => {
+    btn.addEventListener('click', () => castSkill(Number(btn.dataset.skill)));
+  });
+
+  // Menu Modal
+  function openMenu() {
+    const stats = calcStats();
+    document.getElementById('m-level').textContent = save.level;
+    document.getElementById('m-atk').textContent = stats.attack;
+    document.getElementById('m-floor').textContent = `${save.maxFloorCleared} / 50`;
+    document.getElementById('m-relics').textContent = `${save.relics.length} / ${RELICS_DEF.length}`;
+
+    const sList = document.getElementById('m-skills-list');
+    sList.innerHTML = '';
+    for (const id of [1, 2, 3, 4]) {
+      const sk = SKILLS_DEF[id];
+      const ok = save.unlockedSkills.includes(id);
+      const d = document.createElement('div');
+      d.className = `p-2.5 rounded-xl border ${ok ? 'bg-amber-500/10 border-amber-300/40' : 'bg-black/40 border-white/10 opacity-60'}`;
+      d.innerHTML = `<div class="font-black text-xs text-amber-200">${sk.name} ${ok ? '✓' : '🔒'}</div><div class="text-[11px] text-white/75">${sk.desc}</div>`;
+      sList.appendChild(d);
+    }
+
+    const rList = document.getElementById('m-relics-list');
+    rList.innerHTML = '';
+    for (const r of RELICS_DEF) {
+      const ok = save.relics.includes(r.id);
+      const d = document.createElement('div');
+      d.className = `p-2.5 rounded-xl border ${ok ? 'bg-cyan-500/10 border-cyan-300/40' : 'bg-black/40 border-white/10 opacity-50'}`;
+      d.innerHTML = `<div class="font-black text-xs text-cyan-200">${ok ? r.name : 'أثر مخفي'}</div><div class="text-[11px] text-white/75">${r.bonus}</div>`;
+      rList.appendChild(d);
+    }
+    document.getElementById('menu-modal').classList.remove('hidden');
+  }
+  document.getElementById('btn-open-menu').addEventListener('click', openMenu);
+  document.getElementById('btn-close-menu').addEventListener('click', () => document.getElementById('menu-modal').classList.add('hidden'));
+  document.getElementById('btn-enter-tower-menu').addEventListener('click', () => {
+    document.getElementById('menu-modal').classList.add('hidden');
+    enterTowerFloor(Math.min(50, save.maxFloorCleared + 1));
+  });
+  document.getElementById('btn-return-forest-menu').addEventListener('click', () => {
+    document.getElementById('menu-modal').classList.add('hidden');
+    buildOverworld();
+  });
+  document.getElementById('btn-reset-save').addEventListener('click', () => {
+    save = { ...DEFAULT_SAVE, unlockedSkills: [1], relics: [] };
+    persistSave();
+    document.getElementById('menu-modal').classList.add('hidden');
+    buildOverworld();
+  });
+  document.getElementById('btn-respawn-forest').addEventListener('click', () => {
+    document.getElementById('death-modal').classList.add('hidden');
+    buildOverworld();
+  });
+  document.getElementById('btn-retry-floor').addEventListener('click', () => {
+    document.getElementById('death-modal').classList.add('hidden');
+    enterTowerFloor(currentFloor);
+  });
+
+  /* =========================================================================
+   * 8b. DODGE & SKILLS (previously referenced but never defined)
+   * ========================================================================= */
+  function heroForward() {
+    return new THREE.Vector3(Math.sin(hero.yaw), 0, Math.cos(hero.yaw)).normalize();
+  }
+
+  function performDodge() {
+    if (!gameStarted || hero.hp <= 0) return;
+    if (hero.dodgeTimer > 0 || hero.attackCooldown > 0.12) return;
+    const f = heroForward();
+    hero.dodgeTimer = 0.34;
+    hero.vel.addScaledVector(f, 15);
+    ensureAudio();
+  }
+
+  function updateSkillUI() {
+    document.querySelectorAll('.skill-btn').forEach(btn => {
+      const id = Number(btn.dataset.skill);
+      const ov = btn.querySelector('.cd-overlay');
+      const locked = !save.unlockedSkills.includes(id);
+      const cd = skillCooldowns[id] || 0;
+      btn.style.opacity = locked ? '0.4' : '1';
+      if (!ov) return;
+      if (cd > 0.05) {
+        ov.classList.remove('hidden');
+        ov.textContent = cd.toFixed(1);
+      } else {
+        ov.classList.add('hidden');
+      }
+    });
+  }
+
+  function castSkill(id) {
+    if (!gameStarted || hero.hp <= 0) return;
+    if (!save.unlockedSkills.includes(id)) { showToast('هذه المهارة مقفلة بعد'); return; }
+    if ((skillCooldowns[id] || 0) > 0) return;
+    const stats = calcStats();
+    const f = heroForward();
+    ensureAudio();
+
+    if (id === 1) {
+      // موجة الريح — a long cutting wave that travels and pierces
+      spawnSlashWave(hero.pos.clone().addScaledVector(f, 1.1), f, 0x9fe4ff, 1.7, 11, 0.5, 1.6, 3.4);
+      sfxSlash();
+    } else if (id === 2) {
+      // نصل الروح — 6s damage doubling aura
+      hero.spiritBladeTimer = 6;
+      showToast('نصل الروح: الضرر مضاعف 6 ثوانٍ');
+    } else if (id === 3) {
+      // ومضة البرق — dash through every enemy in front
+      hero.dodgeTimer = 0.3;
+      hero.vel.addScaledVector(f, 30);
+      for (const e of enemies) {
+        const d = hero.pos.distanceTo(e.pos);
+        if (d < 8.5) {
+          const dmg = Math.max(1, Math.round(stats.attack * 1.9));
+          e.hp -= dmg;
+          spawnFloatingDmg(e.pos.clone().add(new THREE.Vector3(0, 2, 0)), `-${dmg}`, '#7dd3fc');
+        }
+      }
+      spawnSlashWave(hero.pos.clone().addScaledVector(f, 0.6), f, 0x7dd3fc, 2.1, 16, 0.3, 1.0, 4.2);
+      sfxSlash();
+    } else if (id === 4) {
+      // تنفس القمر — heal 45%
+      hero.hp = Math.min(stats.maxHp, hero.hp + stats.maxHp * 0.45);
+      showToast('تنفس القمر: استعدت الصحة');
+      updateHUD();
+    }
+    skillCooldowns[id] = SKILLS_DEF[id].cd;
+    updateSkillUI();
+  }
+
+  /* =========================================================================
+   * 8. GAME LOOP (rebuilt — was stranded inside a click handler)
+   * ========================================================================= */
+  let lastT = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, Math.max(0.0005, (now - lastT) / 1000));
+    lastT = now;
+
+    // Cooldowns & timers (with attack failsafe)
+    if (hero.attackCooldown > 0) hero.attackCooldown = Math.max(0, hero.attackCooldown - dt);
+    if (hero.attackTimer > 0) {
+      hero.attackTimer = Math.max(0, hero.attackTimer - dt);
+      if (hero.attackTimer <= 0) {
+        hero.isAttacking = false;
+      }
+    } else if (hero.isAttacking) {
+      hero.isAttacking = false;
+    }
+    if (hero.isAttacking && (now - hero.lastAttackStart > 650)) {
+      hero.isAttacking = false;
+      hero.attackTimer = 0;
+      hero.attackCooldown = 0;
+    }
+    if (hero.dodgeTimer > 0) hero.dodgeTimer = Math.max(0, hero.dodgeTimer - dt);
+    if (hero.staggerTimer > 0) hero.staggerTimer = Math.max(0, hero.staggerTimer - dt);
+    if (hero.spiritBladeTimer > 0) hero.spiritBladeTimer = Math.max(0, hero.spiritBladeTimer - dt);
+    if (hero.comboTimer > 0) {
+      hero.comboTimer = Math.max(0, hero.comboTimer - dt);
+      if (hero.comboTimer <= 0) hero.comboStep = 0;
+    }
+    for (const k of [1, 2, 3, 4]) {
+      if (skillCooldowns[k] > 0) skillCooldowns[k] = Math.max(0, skillCooldowns[k] - dt);
+    }
+
+    // Movement input relative to camera basis (fixes inverted left/right movement)
+    let inputRight = joyVec.x;
+    let inputForward = -joyVec.y;
+    if (keys['KeyA'] || keys['ArrowLeft']) inputRight -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) inputRight += 1;
+    if (keys['KeyW'] || keys['ArrowUp']) inputForward += 1;
+    if (keys['KeyS'] || keys['ArrowDown']) inputForward -= 1;
+    const ilen = Math.hypot(inputRight, inputForward);
+    if (ilen > 1) { inputRight /= ilen; inputForward /= ilen; }
+
+    if (gameStarted && hero.hp > 0) {
+      if (hero.dodgeTimer <= 0 && ilen > 0.05) {
+        const camForward = new THREE.Vector3();
+        camera.getWorldDirection(camForward);
+        camForward.y = 0;
+        if (camForward.lengthSq() > 0.0001) camForward.normalize();
+        const camRight = new THREE.Vector3().crossVectors(camForward, new THREE.Vector3(0, 1, 0)).normalize();
+
+        const moveDir = new THREE.Vector3()
+          .addScaledVector(camForward, inputForward)
+          .addScaledVector(camRight, inputRight);
+        if (moveDir.lengthSq() > 0.0001) moveDir.normalize();
+
+        const moveAng = Math.atan2(moveDir.x, moveDir.z);
+        const speed = 7.8;
+        hero.vel.x = THREE.MathUtils.lerp(hero.vel.x, moveDir.x * speed, 0.22);
+        hero.vel.z = THREE.MathUtils.lerp(hero.vel.z, moveDir.z * speed, 0.22);
+        let diff = moveAng - hero.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        hero.yaw += diff * 0.2;
+      } else if (hero.dodgeTimer <= 0) {
+        hero.vel.multiplyScalar(0.8);
+      }
+
+      hero.pos.addScaledVector(hero.vel, dt);
+      const maxR = currentMode === 'tower' ? 22 : 48;
+      if (hero.pos.length() > maxR) hero.pos.setLength(maxR);
+    }
+
+    hero.speed = Math.hypot(hero.vel.x, hero.vel.z);
+    heroGroup.position.copy(hero.pos);
+    heroGroup.rotation.y = hero.yaw;
+
+    // Smooth Genshin-style leg + hair + obi animation
+    const runRatio = Math.min(1, hero.speed / 7.5);
+    if (runRatio > 0.05) {
+      hero.walkCycle += dt * (4 + runRatio * 8);
+      leftLegPivot.rotation.x = Math.sin(hero.walkCycle) * 0.72 * runRatio;
+      rightLegPivot.rotation.x = -Math.sin(hero.walkCycle) * 0.72 * runRatio;
+      torsoPivot.position.y = 1.05 + Math.abs(Math.cos(hero.walkCycle)) * 0.08 * runRatio;
+    } else {
+      leftLegPivot.rotation.x *= 0.85;
+      rightLegPivot.rotation.x *= 0.85;
+      torsoPivot.position.y = 1.05 + Math.sin(now * 0.0025) * 0.025;
+    }
+
+    // Layered upper-body sword slash animation blended over running legs
+    if (hero.isAttacking && hero.attackTimer > 0) {
+      const p = 1 - hero.attackTimer / 0.28;
+      const swing = (hero.comboStep % 2 === 1 ? 1 : -1);
+      rightArmPivot.rotation.set(-1.35 + p * 0.45, swing * (-0.95 + p * 2.15), -0.35);
+      leftArmPivot.rotation.set(0.35 - p * 0.25, swing * 0.25, 0.25);
+      torsoPivot.rotation.y = swing * (-0.28 + p * 0.65);
+    } else {
+      rightArmPivot.rotation.set(-Math.sin(hero.walkCycle) * 0.45 * runRatio, 0, -0.1);
+      leftArmPivot.rotation.set(Math.sin(hero.walkCycle) * 0.45 * runRatio, 0, 0.1);
+      torsoPivot.rotation.y *= 0.85;
+    }
+
+    // Secondary physics for ponytail & obi tails
+    ponytailSegments.forEach((seg, idx) => {
+      seg.rotation.x = 0.22 + runRatio * (0.28 + idx * 0.12) + Math.sin(now * 0.006 - idx * 0.7) * 0.1;
+    });
+    obiTails.forEach((t, idx) => {
+      t.rotation.x = 0.18 + runRatio * 0.65 + Math.sin(now * 0.005 + idx) * 0.09;
+    });
+
+    // Update Slash Waves
+    for (let i = slashes.length - 1; i >= 0; i--) {
+      const s = slashes[i];
+      s.life -= dt;
+      s.mesh.position.addScaledVector(s.dir, s.speed * dt);
+      s.mesh.material.opacity = Math.max(0, s.life / s.maxLife);
+      for (const e of enemies) {
+        if (s.hitIds.has(e) || e.hp <= 0) continue;
+        if (s.mesh.position.distanceTo(e.pos) < s.hitRadius) {
+          s.hitIds.add(e);
+          const dmg = Math.max(1, Math.round(calcStats().attack * s.dmgMult));
+          e.hp -= dmg;
+          sfxHit();
+          spawnFloatingDmg(e.pos.clone().add(new THREE.Vector3(0, 2, 0)), `-${dmg}`, s.dmgMult > 1.5 ? '#fb7185' : '#fde68a');
+        }
+      }
+      if (s.life <= 0) {
+        scene.remove(s.mesh);
+        slashes.splice(i, 1);
+      }
+    }
+
+    // Update Enemies
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const e = enemies[i];
+      if (e.hp <= 0) {
+        worldGroup.remove(e.mesh);
+        const isBoss = e.isBoss;
+        enemies.splice(i, 1);
+        save.kills += 1;
+        grantXp(isBoss ? 65 + currentFloor * 12 : 24 + save.level * 5);
+        if (isBoss) {
+          if (currentFloor > save.maxFloorCleared) {
+            save.maxFloorCleared = currentFloor;
+            if (currentFloor >= 2 && !save.unlockedSkills.includes(2)) save.unlockedSkills.push(2);
+            if (currentFloor >= 5 && !save.unlockedSkills.includes(3)) save.unlockedSkills.push(3);
+            if (currentFloor >= 10 && !save.unlockedSkills.includes(4)) save.unlockedSkills.push(4);
+            persistSave();
+          }
+          if (currentFloor < 50) {
+            showToast(`تم تطهير الطابق ${currentFloor}! انتقال للتالي...`);
+            setTimeout(() => enterTowerFloor(currentFloor + 1), 1100);
+          } else {
+            showToast('مبروك! أنهيت جميع طوابق البرج الـ 50!');
+          }
+        }
+        continue;
+      }
+
+      if (gameStarted && hero.hp > 0) {
+        const toHero = hero.pos.clone().sub(e.pos);
+        const dist = toHero.length();
+        e.attackCd -= dt;
+        if (dist < (e.isBoss ? 30 : 18) && dist > (e.isBoss ? 2.6 : 1.9)) {
+          toHero.normalize();
+          e.pos.addScaledVector(toHero, (e.isBoss ? 3.8 : 2.8) * dt);
+          e.mesh.rotation.y = Math.atan2(toHero.x, toHero.z);
+        } else if (dist <= (e.isBoss ? 2.9 : 2.1) && e.attackCd <= 0) {
+          e.attackCd = e.isBoss ? 1.35 : 1.65;
+          if (hero.dodgeTimer <= 0) {
+            hero.hp -= e.atk;
+            spawnFloatingDmg(hero.pos.clone().add(new THREE.Vector3(0, 2, 0)), `-${e.atk}`, '#f87171');
+            updateHUD();
+            if (hero.hp <= 0) {
+              document.getElementById('death-modal').classList.remove('hidden');
+              document.getElementById('btn-retry-floor').classList.toggle('hidden', currentMode !== 'tower');
+            }
+          }
+        }
+      }
+    }
+
+    // Relics pickup
+    for (let i = relicMeshes.length - 1; i >= 0; i--) {
+      const r = relicMeshes[i];
+      r.mesh.rotation.y += dt * 1.8;
+      if (hero.pos.distanceTo(r.mesh.position) < 2.2) {
+        save.relics.push(r.data.id);
+        persistSave();
+        showToast(`وجدت أثراً: ${r.data.name} (${r.data.bonus})`);
+        worldGroup.remove(r.mesh);
+        relicMeshes.splice(i, 1);
+        updateHUD();
+      }
+    }
+
+    // Portal prompt
+    const promptEl = document.getElementById('interact-prompt');
+    if (currentMode === 'overworld' && towerPortalPos && hero.pos.distanceTo(towerPortalPos) < 4.5) {
+      document.getElementById('interact-text').textContent = `دخول برج الطابق ${Math.min(50, save.maxFloorCleared + 1)} (E)`;
+      promptEl.classList.remove('hidden');
+    } else {
+      promptEl.classList.add('hidden');
+    }
+
+    // Smooth third-person camera
+    const camDist = 8.2;
+    const desiredCam = new THREE.Vector3(
+      hero.pos.x - Math.sin(camYaw) * Math.cos(camPitch) * camDist,
+      hero.pos.y + Math.sin(camPitch) * camDist + 1.8,
+      hero.pos.z - Math.cos(camYaw) * Math.cos(camPitch) * camDist
+    );
+    camera.position.lerp(desiredCam, 0.14);
+    camera.lookAt(hero.pos.x, hero.pos.y + 1.45, hero.pos.z);
+
+    if (currentMode === 'tower') updateHUD();
+    renderer.render(scene, camera);
+    updateSkillUI();
+  }
+
+  /* =========================================================================
+   * 9. AUTO-LANDSCAPE & RESIZE
+   * ========================================================================= */
+  function resizeViewport() {
+    const fallback = document.body.classList.contains('force-landscape-fallback');
+    const w = fallback ? window.innerHeight : window.innerWidth;
+    const h = fallback ? window.innerWidth : window.innerHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+  }
+  window.addEventListener('resize', () => {
+    if (touchModeEnabled) applyLandscapeFallbackIfNeeded();
+    resizeViewport();
+  });
+
+  let touchModeEnabled = false;
+  function applyLandscapeFallbackIfNeeded() {
+    const isPortrait = window.innerHeight > window.innerWidth;
+    document.body.classList.toggle('force-landscape-fallback', isPortrait);
+    resizeViewport();
+  }
+
+  function enableAutoLandscape() {
+    touchModeEnabled = true;
+    const el = document.documentElement;
+    try {
+      const req = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (req) req.call(el).catch(() => {});
+    } catch (e) {}
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        screen.orientation.lock('landscape').then(() => {
+          document.body.classList.remove('force-landscape-fallback');
+          resizeViewport();
+        }).catch(() => {
+          applyLandscapeFallbackIfNeeded();
+        });
+      } else {
+        applyLandscapeFallbackIfNeeded();
+      }
+    } catch (e) {
+      applyLandscapeFallbackIfNeeded();
+    }
+  }
+
+  // Start buttons
+  function startGame(forceTouch = false) {
+    ensureAudio();
+    gameStarted = true;
+    document.getElementById('start-screen').classList.add('hidden');
+    document.getElementById('hud').classList.remove('hidden');
+    const isTouch = forceTouch || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    if (isTouch) {
+      document.getElementById('touch-controls').classList.remove('hidden');
+      enableAutoLandscape();
+    }
+    buildOverworld();
+  }
+  document.getElementById('btn-start').addEventListener('click', () => startGame(false));
+  document.getElementById('btn-start-touch').addEventListener('click', () => startGame(true));
+
+  window.__G = { hero, keys, performAttack, performDodge, castSkill, buildOverworld, enterTowerFloor,
+    getSave: () => save, scene, camera, renderer, heroGroup, worldGroup, enemies, getStarted: () => gameStarted,
+    getMode: () => currentMode, getFloor: () => currentFloor, setCamYaw: v => { camYaw = v; } };
+
+  // Initial world preview behind start screen
+  buildOverworld();
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>
