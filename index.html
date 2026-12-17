@@ -3733,8 +3733,9 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
       x.fillStyle = KIMONO_TOP;
       x.beginPath(); x.arc(cx + r * 0.42, cy - r * 0.34, r * 0.86, 0, Math.PI * 2); x.fill();
     };
-    [[60,70,14],[210,50,18],[380,90,13],[500,180,11],[90,200,16],[260,210,12],[410,270,15],
-     [60,340,12],[200,380,17],[350,400,12],[470,430,14],[120,470,13],[280,500,10]]
+    [[104,96,19],[168,150,13],[150,86,11],
+     [318,268,17],[372,318,11],[344,232,9],
+     [126,404,15]]
       .forEach(([a, b, r]) => crest(a, b, r));
     return new THREE.CanvasTexture(c);
   }
@@ -3746,6 +3747,53 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
     x.strokeStyle = '#bdb3a0'; x.lineWidth = 3;
     for (let i = -64; i < 128; i += 12) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 64, 64); x.stroke(); }
     return new THREE.CanvasTexture(c);
+  }
+
+  // Sweeps a tube through a polyline with a radius at each point.
+  function sweepGeo(THREE, pts, radii, radial, squashZ) {
+    const X = new THREE.Vector3(1, 0, 0);
+    const SUB = 6;
+    const samples = [], rs = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      for (let k = 0; k < SUB; k++) {
+        const t = k / SUB;
+        samples.push(pts[i].clone().lerp(pts[i + 1], t));
+        rs.push(radii[i] * (1 - t) + radii[i + 1] * t);
+      }
+    }
+    samples.push(pts[pts.length - 1].clone());
+    rs.push(radii[radii.length - 1]);
+    const verts = [], idxs = [], uvs = [];
+    const dir = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
+    for (let i = 0; i < samples.length; i++) {
+      const a = samples[Math.max(0, i - 1)], b = samples[Math.min(samples.length - 1, i + 1)];
+      dir.subVectors(b, a).normalize();
+      right.crossVectors(dir, X);
+      if (right.lengthSq() < 1e-8) right.set(0, 0, 1); else right.normalize();
+      up.crossVectors(right, dir).normalize();
+      const r = rs[i];
+      for (let k = 0; k < radial; k++) {
+        const ang = (k / radial) * Math.PI * 2;
+        const v = samples[i].clone()
+          .addScaledVector(right, Math.cos(ang) * r)
+          .addScaledVector(up, Math.sin(ang) * r * (squashZ || 1));
+        verts.push(v.x, v.y, v.z);
+        uvs.push(k / radial, i / (samples.length - 1));
+      }
+    }
+    for (let i = 0; i < samples.length - 1; i++) {
+      for (let k = 0; k < radial; k++) {
+        const a = i * radial + k, b = i * radial + (k + 1) % radial;
+        const c = (i + 1) * radial + k, d = (i + 1) * radial + (k + 1) % radial;
+        idxs.push(a, c, b, b, c, d);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    g.setIndex(idxs);
+    g.computeVertexNormals();
+    return g;
   }
 
   window.buildHero = function (THREE, gltfScene, opts) {
@@ -3836,6 +3884,7 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
     const neckSkin = toon(0xf0d6c8);
     const cream = toon(0xd9d0b6);
     const legDark = toon(0x16121c);
+    const glove = toon(0x1b1723);
     const darkCord = toon(0x241b22);
     const steel = new THREE.MeshBasicMaterial({ color: 0xdfe9f5 });
     const bandage = toon(0xcdc4b6, bandageTexture(THREE));
@@ -3869,8 +3918,8 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
       const sh = P('upper_arm' + s), el = P('forearm' + s), wr = P('hand' + s);
       attachTo(limb(sh, el, 0.058, 0.046, skin), 'upper_arm' + s, 1.05);
       attachTo(limb(el, wr, 0.046, 0.036, s === 'R' ? bandage : skin), 'forearm' + s, 1.05);
-      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.1, 0.085), skin);
-      hand.position.copy(wr).add(new THREE.Vector3(sx * 0.04, 0, 0));
+      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.088, 0.072), glove);
+      hand.position.copy(wr).add(new THREE.Vector3(sx * 0.028, -0.005, 0.005));
       attachTo(hand, 'hand' + s, 1.04);
       const th = P('thigh' + s), kn = P('shin' + s), an = P('foot' + s);
       attachTo(limb(th, kn, 0.075, 0.058, legDark), 'thigh' + s, 1.05);
@@ -3911,18 +3960,25 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
       garment(strip, SEGS.spine, bonesFor(['hips', 'spine', 'chest', 'neck']), 'chest');
     }
 
-    // sleeves
+    // sleeves: a cloth tube hugging the arm, weight at the cuff
     for (const s of ['L', 'R']) {
       const sx = s === 'L' ? 1 : -1;
-      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.138, 0.80, 16, 4, true), plainBlack);
-      sleeve.position.set(sx * 0.158, 1.06, -0.005);
-      sleeve.rotation.z = -sx * 0.13;
-      garment(sleeve, SEGS['sleeve' + s], bonesFor(['chest', 'neck', 'upper_arm' + s, 'forearm' + s, 'hand' + s]), 'upper_arm' + s);
-      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.139, 0.139, 0.03, 16, 1, true), toon(0x07060a));
-      cuff.position.set(sx * 0.212, 0.655, -0.005); cuff.rotation.z = -sx * 0.13;
-      garment(cuff, SEGS['sleeve' + s], bonesFor(['chest', 'neck', 'upper_arm' + s, 'forearm' + s, 'hand' + s]), 'upper_arm' + s);
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.072, 12, 10), plainBlack);
-      cap.position.copy(P('upper_arm' + s)).add(new THREE.Vector3(sx * 0.008, 0.03, 0));
+      const sh = P('upper_arm' + s), el = P('forearm' + s), wr = P('hand' + s);
+      const armDir = new THREE.Vector3().subVectors(wr, el).normalize();
+      const upDir = new THREE.Vector3().subVectors(el, sh).normalize();
+      const pts = [
+        sh.clone().addScaledVector(upDir, -0.045),
+        sh.clone().lerp(el, 0.45),
+        el.clone(),
+        wr.clone().addScaledVector(armDir, -0.02),
+        wr.clone().addScaledVector(armDir, 0.055)
+      ];
+      const radii = [0.079, 0.072, 0.064, 0.060, 0.086];
+      const sleeveGeo = sweepGeo(THREE, pts, radii, 14, 0.92);
+      const sleeve = new THREE.Mesh(sleeveGeo, plainBlack);
+      garment(sleeve, SEGS['sleeve' + s], bonesFor(['upper_arm' + s, 'forearm' + s, 'hand' + s]), 'upper_arm' + s);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), plainBlack);
+      cap.position.copy(sh).add(new THREE.Vector3(sx * 0.004, 0.022, 0));
       attachTo(cap, 'upper_arm' + s, 1.06);
     }
 
@@ -4235,7 +4291,7 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
 <body>
   <div id="app-stage">
     <!-- Single Clean Build Badge -->
-    <div id="build-badge">BUILD v2.2.0</div>
+    <div id="build-badge">BUILD v2.2.1</div>
 
     <!-- 3D Viewport -->
     <div id="game-canvas-wrap"></div>
@@ -4438,7 +4494,7 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
   /* =========================================================================
    * 1. CONSTANTS, SAVE DATA & GAME STATE
    * ========================================================================= */
-  const BUILD_VERSION = 'v2.2.0';
+  const BUILD_VERSION = 'v2.2.1';
   const SAVE_KEY = 'samurai_tower_50_save_v1';
 
   const DEFAULT_SAVE = {
