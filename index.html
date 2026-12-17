@@ -4339,7 +4339,7 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
 <body>
   <div id="app-stage">
     <!-- Single Clean Build Badge -->
-    <div id="build-badge">BUILD v2.4.0</div>
+    <div id="build-badge">BUILD v2.5.0</div>
 
     <!-- 3D Viewport -->
     <div id="game-canvas-wrap"></div>
@@ -4364,7 +4364,11 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
             وضع اللمس (موبايل عرضي)
           </button>
         </div>
-        <div class="mt-5 text-[11px] text-amber-100/60">
+        <div class="mt-3 text-xs font-bold text-amber-100/90 leading-relaxed">
+          على الموبايل: اسحب بإصبع واحد في أي مكان فاضي من الشاشة لتدوير الكاميرا
+          <div class="text-[10px] font-normal text-amber-100/60 mt-1">On mobile: drag with one thumb anywhere on the screen to look around</div>
+        </div>
+        <div class="mt-4 text-[11px] text-amber-100/60">
           WASD للمشي · ماوس لتدوير الكاميرا · كليك للضرب أثناء الجري · Space للتفادي · 1-4 مهارات · E للتفاعل · Tab للسجل
         </div>
       </div>
@@ -4452,6 +4456,9 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
     </div>
 
     <!-- Mobile Touch Controls -->
+    <div id="look-hint" class="fixed left-1/2 -translate-x-1/2 z-30 pointer-events-none hidden" style="top: 74px;">
+      <div class="anime-panel rounded-full px-4 py-2 text-xs font-bold text-amber-100/90">اسحب بإصبعك لتدوير الكاميرا · drag to look</div>
+    </div>
     <div id="touch-controls" class="fixed inset-0 z-25 pointer-events-none hidden flex items-end justify-between p-4 sm:p-6">
       <!-- Right side in RTL = Left side on screen for joystick -->
       <div class="pointer-events-auto flex items-end" style="position: fixed; bottom: 20px; left: 22px;">
@@ -4542,7 +4549,7 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
   /* =========================================================================
    * 1. CONSTANTS, SAVE DATA & GAME STATE
    * ========================================================================= */
-  const BUILD_VERSION = 'v2.4.0';
+  const BUILD_VERSION = 'v2.5.0';
   const SAVE_KEY = 'samurai_tower_50_save_v1';
 
   const DEFAULT_SAVE = {
@@ -5294,18 +5301,32 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
     if (e.button === 0 && e.pointerType === 'mouse') {
       performAttack();
     }
+  });
+  // one-finger drag anywhere that is not a control rotates the camera
+  const dragBlocked = (el) => !!(el && el.closest && el.closest('button, a, input, select, textarea, #joystick-base, #menu-modal, #start-screen'));
+  let dragPointerId = null;
+  window.addEventListener('pointerdown', (e) => {
+    if (!gameStarted || dragPointerId !== null) return;
+    if (dragBlocked(e.target)) return;
+    dragPointerId = e.pointerId;
     isDragging = true;
     lastMouseX = e.clientX;
     lastMouseY = e.clientY;
-  });
-  window.addEventListener('mouseup', () => { isDragging = false; });
-  window.addEventListener('mousemove', (e) => {
-    if (!isDragging || !gameStarted) return;
+  }, { passive: true });
+  const endDrag = (e) => {
+    if (dragPointerId !== null && e && typeof e.pointerId === 'number' && e.pointerId !== dragPointerId) return;
+    dragPointerId = null;
+    isDragging = false;
+  };
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+  window.addEventListener('pointermove', (e) => {
+    if (!isDragging || !gameStarted || e.pointerId !== dragPointerId) return;
     camYaw -= (e.clientX - lastMouseX) * 0.006;
     camPitch = Math.max(0.12, Math.min(0.85, camPitch + (e.clientY - lastMouseY) * 0.005));
     lastMouseX = e.clientX;
     lastMouseY = e.clientY;
-  });
+  }, { passive: true });
 
   // Virtual Joystick (remaps coordinates automatically under CSS landscape fallback)
   const joyBase = document.getElementById('joystick-base');
@@ -5792,6 +5813,8 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
     if (isTouch) {
       document.getElementById('touch-controls').classList.remove('hidden');
       document.getElementById('desktop-skills').classList.add('hidden');
+      const lh = document.getElementById('look-hint');
+      if (lh) { lh.classList.remove('hidden'); setTimeout(() => lh.classList.add('hidden'), 6000); }
       enableAutoLandscape();
     }
     buildOverworld();
