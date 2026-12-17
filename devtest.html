@@ -4339,7 +4339,7 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
 <body>
   <div id="app-stage">
     <!-- Single Clean Build Badge -->
-    <div id="build-badge">BUILD v2.5.0</div>
+    <div id="build-badge">BUILD v2.6.0</div>
 
     <!-- 3D Viewport -->
     <div id="game-canvas-wrap"></div>
@@ -4549,7 +4549,7 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
   /* =========================================================================
    * 1. CONSTANTS, SAVE DATA & GAME STATE
    * ========================================================================= */
-  const BUILD_VERSION = 'v2.5.0';
+  const BUILD_VERSION = 'v2.6.0';
   const SAVE_KEY = 'samurai_tower_50_save_v1';
 
   const DEFAULT_SAVE = {
@@ -5302,31 +5302,51 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
       performAttack();
     }
   });
-  // one-finger drag anywhere that is not a control rotates the camera
-  const dragBlocked = (el) => !!(el && el.closest && el.closest('button, a, input, select, textarea, #joystick-base, #menu-modal, #start-screen'));
-  let dragPointerId = null;
+  // One finger anywhere on the game view turns the camera, including over a button.
+  // A control only fires when the finger goes down and up without travelling.
+  const TAP_SLOP = 12;
+  const noDragZone = (el) => !!(el && el.closest && el.closest('#joystick-base, #menu-modal, #start-screen, input, textarea, select'));
+  const fireControl = (el) => {
+    if (!el || !el.closest) return false;
+    const btn = el.closest('button');
+    if (!btn) return false;
+    if (btn.id === 't-btn-attack') { performAttack(); return true; }
+    if (btn.id === 't-btn-dodge') { performDodge(); return true; }
+    if (btn.id === 't-btn-interact') { triggerInteract(); return true; }
+    if (btn.classList && btn.classList.contains('skill-btn')) { castSkill(Number(btn.dataset.skill)); return true; }
+    return false;
+  };
+  let dragPointerId = null, dragMoved = 0, tapEl = null;
   window.addEventListener('pointerdown', (e) => {
-    if (!gameStarted || dragPointerId !== null) return;
-    if (dragBlocked(e.target)) return;
+    if (!gameStarted || noDragZone(e.target)) return;
+    if (dragPointerId !== null) return;
+    tapEl = e.target; dragMoved = 0;
     dragPointerId = e.pointerId;
     isDragging = true;
-    lastMouseX = e.clientX;
-    lastMouseY = e.clientY;
+    lastMouseX = e.clientX; lastMouseY = e.clientY;
+  }, { passive: true });
+  window.addEventListener('pointermove', (e) => {
+    if (!gameStarted || e.pointerId !== dragPointerId || !isDragging) return;
+    const dx = e.clientX - lastMouseX, dy = e.clientY - lastMouseY;
+    dragMoved += Math.abs(dx) + Math.abs(dy);
+    camYaw -= dx * 0.006;
+    camPitch = Math.max(0.12, Math.min(0.85, camPitch + dy * 0.005));
+    lastMouseX = e.clientX; lastMouseY = e.clientY;
   }, { passive: true });
   const endDrag = (e) => {
-    if (dragPointerId !== null && e && typeof e.pointerId === 'number' && e.pointerId !== dragPointerId) return;
-    dragPointerId = null;
-    isDragging = false;
+    if (dragPointerId === null || (typeof e.pointerId === 'number' && e.pointerId !== dragPointerId)) return;
+    dragPointerId = null; isDragging = false;
+    if (e.type === 'pointerup' && dragMoved < TAP_SLOP && tapEl) fireControl(tapEl);
+    tapEl = null;
   };
   window.addEventListener('pointerup', endDrag);
   window.addEventListener('pointercancel', endDrag);
-  window.addEventListener('pointermove', (e) => {
-    if (!isDragging || !gameStarted || e.pointerId !== dragPointerId) return;
-    camYaw -= (e.clientX - lastMouseX) * 0.006;
-    camPitch = Math.max(0.12, Math.min(0.85, camPitch + (e.clientY - lastMouseY) * 0.005));
-    lastMouseX = e.clientX;
-    lastMouseY = e.clientY;
-  }, { passive: true });
+  // a drag that ends on a button must not also press it
+  window.addEventListener('click', (e) => {
+    if (dragMoved >= TAP_SLOP && e.target && e.target.closest && e.target.closest('button')) {
+      e.stopPropagation(); e.preventDefault();
+    }
+  }, true);
 
   // Virtual Joystick (remaps coordinates automatically under CSS landscape fallback)
   const joyBase = document.getElementById('joystick-base');
@@ -5365,32 +5385,7 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
 
   // Attack / Dodge / Skill buttons
   const atkBtn = document.getElementById('t-btn-attack');
-  let lastAtkAt = 0, lastDodgeAt = 0;
-  const fireAttack = (e) => {
-    if (e) { e.preventDefault(); e.stopPropagation(); }
-    const now = performance.now();
-    if (now - lastAtkAt < 260) return;
-    lastAtkAt = now;
-    performAttack();
-  };
-  atkBtn.addEventListener('pointerdown', fireAttack);
-  atkBtn.addEventListener('touchstart', fireAttack, { passive: false });
-  atkBtn.addEventListener('click', fireAttack);
-  const dodgeBtn = document.getElementById('t-btn-dodge');
-  const fireDodge = (e) => {
-    if (e) { e.preventDefault(); e.stopPropagation(); }
-    const now = performance.now();
-    if (now - lastDodgeAt < 260) return;
-    lastDodgeAt = now;
-    performDodge();
-  };
-  dodgeBtn.addEventListener('pointerdown', fireDodge);
-  dodgeBtn.addEventListener('touchstart', fireDodge, { passive: false });
-  dodgeBtn.addEventListener('click', fireDodge);
-  document.getElementById('t-btn-interact').addEventListener('click', triggerInteract);
-  document.querySelectorAll('.skill-btn').forEach(btn => {
-    btn.addEventListener('click', () => castSkill(Number(btn.dataset.skill)));
-  });
+  // controls are handled by the delegated tap handler further down
 
   // Menu Modal
   function openMenu() {
