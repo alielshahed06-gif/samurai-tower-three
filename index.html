@@ -4138,7 +4138,7 @@ window.HeroRig = function (THREE, gltfScene) {
 <body>
   <div id="app-stage">
     <!-- Single Clean Build Badge -->
-    <div id="build-badge">BUILD v2.1.1</div>
+    <div id="build-badge">BUILD v2.1.2</div>
 
     <!-- 3D Viewport -->
     <div id="game-canvas-wrap"></div>
@@ -4341,7 +4341,7 @@ window.HeroRig = function (THREE, gltfScene) {
   /* =========================================================================
    * 1. CONSTANTS, SAVE DATA & GAME STATE
    * ========================================================================= */
-  const BUILD_VERSION = 'v2.1.1';
+  const BUILD_VERSION = 'v2.1.2';
   const SAVE_KEY = 'samurai_tower_50_save_v1';
 
   const DEFAULT_SAVE = {
@@ -4768,12 +4768,12 @@ window.HeroRig = function (THREE, gltfScene) {
 
   function makeCedar(x, z, scale = 1) {
     const g = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * scale, 0.45 * scale, 5.2 * scale, 7), toonMat(0x1a1210));
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * scale, 0.45 * scale, 5.2 * scale, 7), toonMat(0x100c0a));
     trunk.position.y = 2.6 * scale;
     addOutline(trunk, 1.05);
     g.add(trunk);
     for (let i = 0; i < 3; i++) {
-      const foliage = new THREE.Mesh(new THREE.ConeGeometry((2.3 - i * 0.5) * scale, 2.8 * scale, 7), toonMat(i === 0 ? 0x13241d : 0x1a3026));
+      const foliage = new THREE.Mesh(new THREE.ConeGeometry((2.3 - i * 0.5) * scale, 2.8 * scale, 7), toonMat(i === 0 ? 0x0b0f0c : 0x111713));
       foliage.position.y = (4.8 + i * 1.65) * scale;
       addOutline(foliage, 1.04);
       g.add(foliage);
@@ -4825,7 +4825,7 @@ window.HeroRig = function (THREE, gltfScene) {
     body.position.y = 0.9 * s;
     addOutline(body, 1.06);
     g.add(body);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.42 * s, 10, 10), toonMat(isBoss ? 0x22101e : 0x3b1d2e));
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.42 * s, 10, 10), toonMat(isBoss ? 0x1a0a12 : 0x140d12));
     head.position.y = 1.9 * s;
     addOutline(head, 1.07);
     g.add(head);
@@ -4851,7 +4851,7 @@ window.HeroRig = function (THREE, gltfScene) {
     document.getElementById('hud-zone').textContent = 'غابة الأرز';
     document.getElementById('boss-hud').classList.add('hidden');
 
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(55, 40), toonMat(0x241c1a));
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(55, 40), toonMat(0x1a1513));
     ground.rotation.x = -Math.PI / 2;
     worldGroup.add(ground);
 
@@ -4884,7 +4884,7 @@ window.HeroRig = function (THREE, gltfScene) {
     for (let i = 0; i < 7; i++) {
       const ang = (i / 7) * Math.PI * 2 + 0.4;
       const d = 14 + (i % 2) * 8;
-      spawnEnemy(Math.cos(ang) * d, Math.sin(ang) * d, 45 + save.level * 12, 8 + save.level * 2, 'وحش الغابة', false, 0x5c2c59);
+      spawnEnemy(Math.cos(ang) * d, Math.sin(ang) * d, 45 + save.level * 12, 8 + save.level * 2, 'وحش الغابة', false, 0x1e1620);
     }
 
     // Hidden Hero Relics
@@ -4908,10 +4908,10 @@ window.HeroRig = function (THREE, gltfScene) {
     currentFloor = Math.max(1, Math.min(50, floor));
 
     const palettes = [
-      { fog: 0x2c2035, ground: 0x3a2e3f, boss: 0x8b1e4d, season: 'خريف القمر' },
-      { fog: 0x1e2e3d, ground: 0x2a3b47, boss: 0x1d4ed8, season: 'شتاء الجليد' },
-      { fog: 0x3a2626, ground: 0x452d2a, boss: 0xb91c1c, season: 'جحيم القرمزي' },
-      { fog: 0x1c3128, ground: 0x253d32, boss: 0x0f766e, season: 'ربيع الضباب' }
+      { fog: 0x2c2035, ground: 0x1c1719, boss: 0x2a0f16, season: 'خريف القمر' },
+      { fog: 0x1e2e3d, ground: 0x141a20, boss: 0x101a2a, season: 'شتاء الجليد' },
+      { fog: 0x3a2626, ground: 0x201614, boss: 0x2a0a0a, season: 'جحيم القرمزي' },
+      { fog: 0x1c3128, ground: 0x121a16, boss: 0x0f1a16, season: 'ربيع الضباب' }
     ];
     const pal = palettes[(currentFloor - 1) % palettes.length];
     scene.fog.color.setHex(pal.fog);
