@@ -3883,7 +3883,7 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
     const skin = toon(0xf3ddd0);
     const neckSkin = toon(0xf0d6c8);
     const cream = toon(0xd9d0b6);
-    const legDark = toon(0x16121c);
+    const legDark = toon(0x241f30);
     const glove = toon(0x1b1723);
     const darkCord = toon(0x241b22);
     const steel = new THREE.MeshBasicMaterial({ color: 0xdfe9f5 });
@@ -3910,8 +3910,8 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
     torso.position.set(0, 1.27, -0.01); attachTo(torso, 'spine', 1.04);
     const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.115, 0.2, 12), skin);
     pelvis.position.set(0, 0.99, -0.01); attachTo(pelvis, 'hips', 1.04);
-    const neckM = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.2, 10), neckSkin);
-    neckM.position.set(0, 1.50, -0.015); attachTo(neckM, 'neck', 1.05);
+    const neckM = new THREE.Mesh(new THREE.CylinderGeometry(0.040, 0.050, 0.10, 10), neckSkin);
+    neckM.position.set(0, 1.485, -0.035); attachTo(neckM, 'neck', 1.05);
 
     for (const s of ['L', 'R']) {
       const sx = s === 'L' ? 1 : -1;
@@ -3960,6 +3960,14 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
       garment(strip, SEGS.spine, bonesFor(['hips', 'spine', 'chest', 'neck']), 'chest');
     }
 
+    // high collar: closes the jawline and plugs the coat's open top so no skin shows through
+    const plug = new THREE.Mesh(new THREE.CylinderGeometry(0.186, 0.186, 0.04, 16), plainBlack);
+    plug.position.set(0, 1.525, -0.005);
+    garment(plug, SEGS.spine, bonesFor(['hips', 'spine', 'chest', 'neck']), 'chest');
+    const collarBand = new THREE.Mesh(new THREE.CylinderGeometry(0.070, 0.086, 0.13, 12, 1, true), plainBlack);
+    collarBand.position.set(0, 1.505, -0.03);
+    garment(collarBand, SEGS.spine, bonesFor(['hips', 'spine', 'chest', 'neck']), 'neck');
+
     // sleeves: a cloth tube hugging the arm, weight at the cuff
     for (const s of ['L', 'R']) {
       const sx = s === 'L' ? 1 : -1;
@@ -3993,44 +4001,67 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
     knot.position.set(0.03, 1.07, 0.16);
     garment(knot, SEGS.spine, bonesFor(['hips', 'spine', 'chest']), 'hips');
 
-    // skirt with a torn hem
-    const skirtGeo = new THREE.CylinderGeometry(0.172, 0.345, 1.02, 20, 8, true);
-    const sp = skirtGeo.attributes.position;
-    for (let i = 0; i < sp.count; i++) {
-      if (sp.getY(i) < -0.45) {
-        const a = Math.atan2(sp.getZ(i), sp.getX(i));
-        sp.setY(i, sp.getY(i) - (Math.sin(a * 7.3) * 0.5 + 0.5) * 0.10);
+    // skirt: knee length, split at the centre front and back so the legs read
+    const skirtTop = 1.10, skirtBot = 0.42;
+    const skirtH = skirtTop - skirtBot;
+    for (const side of [1, -1]) {
+      const span = Math.PI - 0.16;
+      const centre = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+      const g = new THREE.CylinderGeometry(0.172, 0.285, skirtH, 12, 5, true, centre - span / 2, span);
+      const pa = g.attributes.position;
+      for (let i = 0; i < pa.count; i++) {
+        if (pa.getY(i) < -skirtH / 2 + 0.02) {
+          const a = Math.atan2(pa.getZ(i), pa.getX(i));
+          pa.setY(i, pa.getY(i) - (Math.sin(a * 6.1) * 0.5 + 0.5) * 0.055);
+        }
       }
+      g.computeVertexNormals();
+      const panel = new THREE.Mesh(g, blackKimono);
+      panel.position.set(0, (skirtTop + skirtBot) / 2, -0.01);
+      garment(panel, SEGS.skirt, bonesFor(['hips', 'spine', 'thighL', 'thighR']), 'hips');
     }
-    skirtGeo.computeVertexNormals();
-    const skirt = new THREE.Mesh(skirtGeo, blackKimono);
-    skirt.position.set(0, 0.57, -0.01);
-    garment(skirt, SEGS.skirt, bonesFor(['hips', 'spine', 'thighL', 'thighR']), 'hips');
 
     // ---------- 7. hair: high ponytail ----------
-    const hairMat = toon(0x0d0b12);
+    const hairMat = toon(0x1e1b2b);
     const tailRoot = new THREE.Group();
-    tailRoot.position.set(0, 1.80, -0.09);
-    tailRoot.rotation.x = 0.42;
+    tailRoot.position.set(0, 1.80, -0.14);
+    tailRoot.rotation.x = 0.30;
     B['head_1'].attach(tailRoot);
     const segs = [];
-    let parent = tailRoot;
-    for (let i = 0; i < 9; i++) {
-      const sg = new THREE.Group();
-      sg.position.set(0, i === 0 ? 0 : -0.15, 0);
-      sg.rotation.x = i === 0 ? 0.12 : -0.30;
-      const r = 0.072 - i * 0.0055;
-      for (let k = 0; k < 3; k++) {
-        const m = new THREE.Mesh(new THREE.ConeGeometry(r * (k === 0 ? 1 : 0.62), 0.19 - k * 0.02, k === 0 ? 8 : 6), hairMat);
-        m.rotation.x = Math.PI;
-        m.position.set((k - 1) * r * 0.55, -0.09, k === 1 ? 0.045 : 0);
-        sg.add(m);
-        const o = new THREE.Mesh(m.geometry, outlineMat); o.scale.setScalar(1.1); m.add(o);
-      }
-      parent.add(sg); segs.push(sg); parent = sg;
+    const TAIL_N = 7, TAIL_SEG = 0.078;
+    let node = tailRoot;
+    for (let i = 0; i < TAIL_N; i++) {
+      const n = rigid ? new THREE.Group() : new THREE.Bone();
+      n.name = 'tail' + i;
+      n.position.set(0, i === 0 ? 0 : -TAIL_SEG, 0);
+      n.rotation.x = i === 0 ? 0.06 : -0.035;
+      node.add(n); segs.push(n); node = n;
     }
-    const tie = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.013, 6, 14), cream);
-    tie.position.set(0, 1.79, -0.10); tie.rotation.x = Math.PI / 2 + 0.42;
+    if (rigid) {
+      segs.forEach((sg, i) => {
+        const r = 0.072 - i * 0.0055;
+        for (let k = 0; k < 3; k++) {
+          const m = new THREE.Mesh(new THREE.ConeGeometry(r * (k === 0 ? 1 : 0.62), 0.19 - k * 0.02, k === 0 ? 8 : 6), hairMat);
+          m.rotation.x = Math.PI;
+          m.position.set((k - 1) * r * 0.55, -0.09, k === 1 ? 0.045 : 0);
+          sg.add(m);
+          const o = new THREE.Mesh(m.geometry, outlineMat); o.scale.setScalar(1.1); m.add(o);
+        }
+      });
+    } else {
+      // one continuous strand swept along the bone chain, skinned to it
+      root.updateMatrixWorld(true);
+      const pts = segs.map(b => b.getWorldPosition(new THREE.Vector3()));
+      const lastDir = pts[pts.length - 1].clone().sub(pts[pts.length - 2]).normalize();
+      pts.push(pts[pts.length - 1].clone().addScaledVector(lastDir, TAIL_SEG * 0.9));
+      const radii = [0.050, 0.058, 0.056, 0.050, 0.042, 0.032, 0.021, 0.007];
+      const tailGeo = sweepGeo(THREE, pts, radii, 10, 0.92);
+      const tailMesh = new THREE.Mesh(tailGeo, hairMat);
+      const tailSegs = segs.map((b, i) => seg('tail' + i, pts[i], pts[Math.min(i + 1, pts.length - 1)], 1.0));
+      window.skinGarment(THREE, tailMesh, tailSegs, segs, root);
+    }
+    const tie = new THREE.Mesh(new THREE.TorusGeometry(0.047, 0.011, 6, 14), darkCord);
+    tie.position.set(0, 1.792, -0.095); tie.rotation.x = Math.PI / 2 + 0.42;
     B['head_1'].attach(tie);
 
     // ---------- 8. katana ----------
@@ -4086,8 +4117,8 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
       const swing = Math.sin(phase), swing2 = Math.sin(phase + Math.PI);
 
       if (moving) {
-        wrot('thighL', swing * 0.44 * run, 0, 0);
-        wrot('thighR', swing2 * 0.44 * run, 0, 0);
+        wrot('thighL', swing * 0.56 * run, 0, 0);
+        wrot('thighR', swing2 * 0.56 * run, 0, 0);
         wrot('shinL', -Math.max(0, -swing) * 0.85 * run, 0, 0);
         wrot('shinR', -Math.max(0, -swing2) * 0.85 * run, 0, 0);
         wrot('upper_armL', swing2 * 0.42 * run, 0, 0);
@@ -4131,7 +4162,7 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
       tail.forEach((sg, i) => {
         const lag = Math.sin(t * (6.5 - i * 0.35) - tailPhase[i]) * (0.10 + run * 0.14) * (0.5 + i * 0.16);
         const drag = run * 0.30 + lean * 0.5;
-        sg.rotation.x = (i === 0 ? 0.12 : -0.30) - drag * 0.35 + lag;
+        sg.rotation.x = (i === 0 ? 0.06 : -0.035) - drag * 0.35 + lag;
         sg.rotation.z = Math.sin(t * 2.1 - tailPhase[i]) * 0.06 * (0.4 + i * 0.2);
       });
     }
@@ -4291,7 +4322,7 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
 <body>
   <div id="app-stage">
     <!-- Single Clean Build Badge -->
-    <div id="build-badge">BUILD v2.2.1</div>
+    <div id="build-badge">BUILD v2.3.0</div>
 
     <!-- 3D Viewport -->
     <div id="game-canvas-wrap"></div>
@@ -4494,7 +4525,7 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
   /* =========================================================================
    * 1. CONSTANTS, SAVE DATA & GAME STATE
    * ========================================================================= */
-  const BUILD_VERSION = 'v2.2.1';
+  const BUILD_VERSION = 'v2.3.0';
   const SAVE_KEY = 'samurai_tower_50_save_v1';
 
   const DEFAULT_SAVE = {
