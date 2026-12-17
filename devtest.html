@@ -3799,15 +3799,13 @@ window.buildHero = function (THREE, gltfScene) {
   // wide sleeves hanging to the knee
   for (const s of ['L', 'R']) {
     const sx = s === 'L' ? 1 : -1;
-    for (let k = 0; k < 3; k++) {
-      const w = k === 1 ? 0.115 : 0.085;
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(w, 0.72, 0.016), plainBlack);
-      const ang = (k - 1) * 0.5;
-      panel.position.set(sx * (0.175 + Math.sin(ang) * 0.075), 1.06, Math.cos(ang) * 0.075 - 0.005);
-      panel.rotation.y = ang * sx;
-      panel.rotation.z = -sx * 0.09;
-      add(panel, 'chest', 1.0);
-    }
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.155, 0.72, 16, 3, true), plainBlack);
+    sleeve.position.set(sx * 0.175, 1.05, -0.005);
+    sleeve.rotation.z = -sx * 0.13;
+    add(sleeve, 'chest', 1.04);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.156, 0.156, 0.03, 16, 1, true), toon(0x07060a));
+    cuff.position.set(sx * 0.222, 0.695, -0.005); cuff.rotation.z = -sx * 0.13;
+    add(cuff, 'chest');
   }
   // sash + cord
   const sash = new THREE.Mesh(new THREE.CylinderGeometry(0.163, 0.168, 0.13, 16), cream);
@@ -3843,33 +3841,27 @@ window.buildHero = function (THREE, gltfScene) {
   const hairMat = toon(0x0d0b12);
   const tailRoot = new THREE.Group();
   tailRoot.position.set(0, 1.80, -0.09);
-  tailRoot.rotation.x = -0.95;   // sweeps back off the crown
+  tailRoot.rotation.x = 0.42;   // sweeps back off the crown
   B['head_1'].attach(tailRoot);
   const segs = [];
   let parent = tailRoot;
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 9; i++) {
     const seg = new THREE.Group();
-    seg.position.set(0, i === 0 ? 0 : -0.145, 0);
-    seg.rotation.x = i === 0 ? -0.05 : 0.26;
-    const r = 0.088 - i * 0.0105;
-    const m = new THREE.Mesh(new THREE.ConeGeometry(r, 0.19, 8), hairMat);
-    m.rotation.x = Math.PI; m.position.y = -0.085;
-    seg.add(m);
-    const o = new THREE.Mesh(m.geometry, outlineMat); o.scale.setScalar(1.1); m.add(o);
+    seg.position.set(0, i === 0 ? 0 : -0.15, 0);
+    seg.rotation.x = i === 0 ? 0.12 : -0.30;
+    const r = 0.072 - i * 0.0055;
+    for (let k = 0; k < 3; k++) {
+      const m = new THREE.Mesh(new THREE.ConeGeometry(r * (k === 0 ? 1 : 0.62), 0.19 - k * 0.02, k === 0 ? 8 : 6), hairMat);
+      m.rotation.x = Math.PI; m.position.set((k - 1) * r * 0.55, -0.09, (k === 1 ? 0.045 : 0));
+      seg.add(m);
+      const o = new THREE.Mesh(m.geometry, outlineMat); o.scale.setScalar(1.1); m.add(o);
+    }
     parent.add(seg); segs.push(seg); parent = seg;
   }
   // hair tie
   const tie = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.013, 6, 14), cream);
-  tie.position.set(0, 1.775, -0.105); tie.rotation.x = Math.PI / 2 - 0.62;
+  tie.position.set(0, 1.79, -0.10); tie.rotation.x = Math.PI / 2 + 0.42;
   B['head_1'].attach(tie);
-  // loose face strands
-  for (const [x, z, len, rz] of [[0.135, 0.03, 0.36, 0.06], [-0.135, 0.03, 0.33, -0.06], [0.16, -0.04, 0.26, 0.12]]) {
-    const st = new THREE.Mesh(new THREE.ConeGeometry(0.03, len, 5), hairMat);
-    st.position.set(x, 1.58 - len / 2, z); st.rotation.z = rz;
-    const o = new THREE.Mesh(st.geometry, outlineMat); o.scale.setScalar(1.12); st.add(o);
-    B['head_1'].attach(st);
-  }
-
   // ---- 7. katana in the right hand
   const kat = new THREE.Group();
   const bladeG = new THREE.Group(); kat.add(bladeG);
@@ -4727,7 +4719,7 @@ window.HeroRig = function (THREE, gltfScene) {
         heroGroup.add(heroRig.root);
         for (const c of PRIM_HERO) c.visible = false;
         const badge = document.getElementById('build-badge');
-        if (badge) badge.textContent = 'BUILD ' + BUILD_VERSION + ' - anime hero';
+        if (badge) badge.textContent = BUILD_VERSION + ' · بطل أنمي';
         window.__heroReady = true;
       } catch (err) {
         console.warn('hero rig failed, keeping primitives', err);
@@ -4865,6 +4857,7 @@ window.HeroRig = function (THREE, gltfScene) {
       const x = Math.cos(ang) * dist;
       const z = Math.sin(ang) * dist;
       if (Math.abs(x) < 5 && z < 8 && z > -16) continue;
+      if (Math.hypot(x - 0, z - 11) < 12) continue;
       makeCedar(x, z, 0.85 + (i % 3) * 0.25);
     }
 
@@ -5059,7 +5052,7 @@ window.HeroRig = function (THREE, gltfScene) {
    * ========================================================================= */
   const keys = {};
   let camYaw = 0;
-  let camPitch = 0.24;
+  let camPitch = 0.30;
   let isDragging = false;
   let lastMouseX = 0, lastMouseY = 0;
   const joyVec = { x: 0, y: 0 };
@@ -5483,14 +5476,14 @@ window.HeroRig = function (THREE, gltfScene) {
     }
 
     // Smooth third-person camera
-    const camDist = 5.6;
+    const camDist = 4.9;
     const desiredCam = new THREE.Vector3(
       hero.pos.x - Math.sin(camYaw) * Math.cos(camPitch) * camDist,
       hero.pos.y + Math.sin(camPitch) * camDist + 1.45,
       hero.pos.z - Math.cos(camYaw) * Math.cos(camPitch) * camDist
     );
     camera.position.lerp(desiredCam, 0.14);
-    camera.lookAt(hero.pos.x, hero.pos.y + 1.15, hero.pos.z);
+    camera.lookAt(hero.pos.x, hero.pos.y + 1.25, hero.pos.z);
 
     if (currentMode === 'tower') updateHUD();
     renderer.render(scene, camera);
