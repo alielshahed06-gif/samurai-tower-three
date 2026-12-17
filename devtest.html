@@ -4339,7 +4339,7 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
 <body>
   <div id="app-stage">
     <!-- Single Clean Build Badge -->
-    <div id="build-badge">BUILD v2.3.2</div>
+    <div id="build-badge">BUILD v2.4.0</div>
 
     <!-- 3D Viewport -->
     <div id="game-canvas-wrap"></div>
@@ -4542,7 +4542,7 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
   /* =========================================================================
    * 1. CONSTANTS, SAVE DATA & GAME STATE
    * ========================================================================= */
-  const BUILD_VERSION = 'v2.3.2';
+  const BUILD_VERSION = 'v2.4.0';
   const SAVE_KEY = 'samurai_tower_50_save_v1';
 
   const DEFAULT_SAVE = {
@@ -5291,9 +5291,7 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
   });
   renderer.domElement.addEventListener('pointerdown', (e) => {
     if (!gameStarted) return;
-    if (e.button === 0) {
-      e.preventDefault();
-      e.stopPropagation();
+    if (e.button === 0 && e.pointerType === 'mouse') {
       performAttack();
     }
     isDragging = true;
@@ -5346,11 +5344,28 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
 
   // Attack / Dodge / Skill buttons
   const atkBtn = document.getElementById('t-btn-attack');
-  atkBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); performAttack(); });
-  atkBtn.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); performAttack(); }, { passive: false });
+  let lastAtkAt = 0, lastDodgeAt = 0;
+  const fireAttack = (e) => {
+    if (e) { e.preventDefault(); e.stopPropagation(); }
+    const now = performance.now();
+    if (now - lastAtkAt < 260) return;
+    lastAtkAt = now;
+    performAttack();
+  };
+  atkBtn.addEventListener('pointerdown', fireAttack);
+  atkBtn.addEventListener('touchstart', fireAttack, { passive: false });
+  atkBtn.addEventListener('click', fireAttack);
   const dodgeBtn = document.getElementById('t-btn-dodge');
-  dodgeBtn.addEventListener('touchstart', (e) => { e.preventDefault(); performDodge(); }, { passive: false });
-  dodgeBtn.addEventListener('click', performDodge);
+  const fireDodge = (e) => {
+    if (e) { e.preventDefault(); e.stopPropagation(); }
+    const now = performance.now();
+    if (now - lastDodgeAt < 260) return;
+    lastDodgeAt = now;
+    performDodge();
+  };
+  dodgeBtn.addEventListener('pointerdown', fireDodge);
+  dodgeBtn.addEventListener('touchstart', fireDodge, { passive: false });
+  dodgeBtn.addEventListener('click', fireDodge);
   document.getElementById('t-btn-interact').addEventListener('click', triggerInteract);
   document.querySelectorAll('.skill-btn').forEach(btn => {
     btn.addEventListener('click', () => castSkill(Number(btn.dataset.skill)));
