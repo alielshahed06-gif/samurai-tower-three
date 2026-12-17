@@ -4138,7 +4138,7 @@ window.HeroRig = function (THREE, gltfScene) {
 <body>
   <div id="app-stage">
     <!-- Single Clean Build Badge -->
-    <div id="build-badge">BUILD v2.1.0</div>
+    <div id="build-badge">BUILD v2.1.1</div>
 
     <!-- 3D Viewport -->
     <div id="game-canvas-wrap"></div>
@@ -4341,7 +4341,7 @@ window.HeroRig = function (THREE, gltfScene) {
   /* =========================================================================
    * 1. CONSTANTS, SAVE DATA & GAME STATE
    * ========================================================================= */
-  const BUILD_VERSION = 'v2.1.0';
+  const BUILD_VERSION = 'v2.1.1';
   const SAVE_KEY = 'samurai_tower_50_save_v1';
 
   const DEFAULT_SAVE = {
@@ -4447,7 +4447,7 @@ window.HeroRig = function (THREE, gltfScene) {
    * ========================================================================= */
   const canvasWrap = document.getElementById('game-canvas-wrap');
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x3a2438, 0.015);
+  scene.fog = new THREE.FogExp2(0x2a1018, 0.027);
 
   const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 220);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
@@ -4498,11 +4498,11 @@ window.HeroRig = function (THREE, gltfScene) {
   skyCanvas.width = 512; skyCanvas.height = 256;
   const sctx = skyCanvas.getContext('2d');
   const sgrad = sctx.createLinearGradient(0, 0, 0, 256);
-  sgrad.addColorStop(0.0, '#090b1f');
-  sgrad.addColorStop(0.38, '#1e1636');
-  sgrad.addColorStop(0.68, '#7a2e4d');
-  sgrad.addColorStop(0.88, '#e87c4b');
-  sgrad.addColorStop(1.0, '#f5b067');
+  sgrad.addColorStop(0.0, '#07040a');
+  sgrad.addColorStop(0.34, '#170810');
+  sgrad.addColorStop(0.44, '#380d16');
+  sgrad.addColorStop(0.50, '#8e2a20');
+  sgrad.addColorStop(0.54, '#c4502f');
   sctx.fillStyle = sgrad; sctx.fillRect(0, 0, 512, 256);
   for (let i = 0; i < 140; i++) {
     sctx.fillStyle = `rgba(255,248,220,${0.4 + Math.random() * 0.6})`;
@@ -4514,6 +4514,25 @@ window.HeroRig = function (THREE, gltfScene) {
     new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
   );
   scene.add(skyMesh);
+
+
+  // drifting red petals
+  let petalField = null;
+  (function makePetals() {
+    const N = 260;
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(N * 3);
+    for (let i = 0; i < N; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 46;
+      pos[i * 3 + 1] = Math.random() * 9;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 46;
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({ color: 0xd8453a, size: 0.16, transparent: true, opacity: 0.85, sizeAttenuation: true, depthWrite: false });
+    petalField = new THREE.Points(geo, mat);
+    petalField.frustumCulled = false;
+    scene.add(petalField);
+  })();
 
   /* =========================================================================
    * 4. GENSHIN-STYLE SAMURAI HERO MODEL + PHYSICS
@@ -4749,12 +4768,12 @@ window.HeroRig = function (THREE, gltfScene) {
 
   function makeCedar(x, z, scale = 1) {
     const g = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * scale, 0.45 * scale, 5.2 * scale, 7), toonMat(0x3f2d22));
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28 * scale, 0.45 * scale, 5.2 * scale, 7), toonMat(0x1a1210));
     trunk.position.y = 2.6 * scale;
     addOutline(trunk, 1.05);
     g.add(trunk);
     for (let i = 0; i < 3; i++) {
-      const foliage = new THREE.Mesh(new THREE.ConeGeometry((2.3 - i * 0.5) * scale, 2.8 * scale, 7), toonMat(i === 0 ? 0x1d4d3a : 0x266347));
+      const foliage = new THREE.Mesh(new THREE.ConeGeometry((2.3 - i * 0.5) * scale, 2.8 * scale, 7), toonMat(i === 0 ? 0x13241d : 0x1a3026));
       foliage.position.y = (4.8 + i * 1.65) * scale;
       addOutline(foliage, 1.04);
       g.add(foliage);
@@ -4785,14 +4804,14 @@ window.HeroRig = function (THREE, gltfScene) {
 
   function makeLantern(x, z) {
     const g = new THREE.Group();
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 1.4, 6), toonMat(0x6b6a72));
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 1.4, 6), toonMat(0x3a3a42));
     base.position.y = 0.7;
     addOutline(base, 1.05);
     g.add(base);
     const glow = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.38), new THREE.MeshBasicMaterial({ color: 0xffd275 }));
     glow.position.y = 1.55;
     g.add(glow);
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.6, 0.45, 6), toonMat(0x52515a));
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.6, 0.45, 6), toonMat(0x2e2e36));
     cap.position.y = 1.95;
     g.add(cap);
     g.position.set(x, 0, z);
@@ -4827,12 +4846,12 @@ window.HeroRig = function (THREE, gltfScene) {
     clearWorld();
     currentMode = 'overworld';
     currentFloor = 0;
-    scene.fog.color.setHex(0x3a2438);
-    scene.fog.density = 0.015;
+    scene.fog.color.setHex(0x2a1018);
+    scene.fog.density = 0.027;
     document.getElementById('hud-zone').textContent = 'غابة الأرز';
     document.getElementById('boss-hud').classList.add('hidden');
 
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(55, 40), toonMat(0x3d382d));
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(55, 40), toonMat(0x241c1a));
     ground.rotation.x = -Math.PI / 2;
     worldGroup.add(ground);
 
@@ -5486,6 +5505,16 @@ window.HeroRig = function (THREE, gltfScene) {
     camera.lookAt(hero.pos.x, hero.pos.y + 1.25, hero.pos.z);
 
     if (currentMode === 'tower') updateHUD();
+    if (petalField) {
+      const a = petalField.geometry.attributes.position;
+      for (let i = 0; i < a.count; i++) {
+        let y = a.getY(i) - dt * (0.45 + (i % 7) * 0.06);
+        let x = a.getX(i) + Math.sin(now * 0.0006 + i) * dt * 0.35;
+        if (y < -0.4) { y = 8 + Math.random() * 3; x = hero.pos.x + (Math.random() - 0.5) * 34; }
+        a.setY(i, y); a.setX(i, x);
+      }
+      a.needsUpdate = true;
+    }
     renderer.render(scene, camera);
     updateSkillUI();
   }
