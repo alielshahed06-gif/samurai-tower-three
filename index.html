@@ -3961,8 +3961,8 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
     }
 
     // high collar: closes the jawline and plugs the coat's open top so no skin shows through
-    const shoulderCap = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.198, 0.11, 16, 1, true), plainBlack);
-    shoulderCap.position.set(0, 1.492, -0.005);
+    const shoulderCap = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.150, 0.10, 16, 1, true), plainBlack);
+    shoulderCap.position.set(0, 1.487, -0.005);
     garment(shoulderCap, SEGS.spine, bonesFor(['hips', 'spine', 'chest', 'neck']), 'chest');
     const collarBand = new THREE.Mesh(new THREE.CylinderGeometry(0.070, 0.086, 0.13, 12, 1, true), plainBlack);
     collarBand.position.set(0, 1.505, -0.03);
@@ -3975,7 +3975,7 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
       const armDir = new THREE.Vector3().subVectors(wr, el).normalize();
       const upDir = new THREE.Vector3().subVectors(el, sh).normalize();
       const pts = [
-        sh.clone().addScaledVector(upDir, -0.045),
+        sh.clone().addScaledVector(upDir, -0.018),
         sh.clone().lerp(el, 0.45),
         el.clone(),
         wr.clone().addScaledVector(armDir, -0.02),
@@ -3985,8 +3985,8 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
       const sleeveGeo = sweepGeo(THREE, pts, radii, 14, 0.92);
       const sleeve = new THREE.Mesh(sleeveGeo, plainBlack);
       garment(sleeve, SEGS['sleeve' + s], bonesFor(['upper_arm' + s, 'forearm' + s, 'hand' + s]), 'upper_arm' + s);
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 10), plainBlack);
-      cap.position.copy(sh).add(new THREE.Vector3(sx * 0.004, 0.022, 0));
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 10), plainBlack);
+      cap.position.copy(sh).add(new THREE.Vector3(sx * 0.002, 0.004, 0));
       attachTo(cap, 'upper_arm' + s, 1.06);
     }
 
@@ -4339,7 +4339,7 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
 <body>
   <div id="app-stage">
     <!-- Single Clean Build Badge -->
-    <div id="build-badge">BUILD v2.3.1</div>
+    <div id="build-badge">BUILD v2.3.2</div>
 
     <!-- 3D Viewport -->
     <div id="game-canvas-wrap"></div>
@@ -4542,7 +4542,7 @@ window.skinGarment = function (THREE, mesh, boneSegments, skeletonBones, root) {
   /* =========================================================================
    * 1. CONSTANTS, SAVE DATA & GAME STATE
    * ========================================================================= */
-  const BUILD_VERSION = 'v2.3.1';
+  const BUILD_VERSION = 'v2.3.2';
   const SAVE_KEY = 'samurai_tower_50_save_v1';
 
   const DEFAULT_SAVE = {
